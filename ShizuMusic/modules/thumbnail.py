@@ -21,7 +21,7 @@ from ShizuMusic.modules.block import group_allowed, user_allowed
 from ShizuMusic.utils.db import is_thumbnail_enabled, set_thumbnail_enabled
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import rich_heading, rich_kv_table, rich_note, rich_send
+from nextgram import rich_heading, rich_kv_table, rich_note, rich_send
 
 
 @bot.on_message(

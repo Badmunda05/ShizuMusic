@@ -36,7 +36,7 @@ from ShizuMusic.utils.helpers import delete_file
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.routes import panel_target
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import (
+from nextgram import (
     rich_details,
     rich_esc,
     rich_heading,

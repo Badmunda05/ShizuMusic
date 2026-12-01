@@ -26,7 +26,7 @@ from ShizuMusic import bot
 from ShizuMusic.modules.block import user_allowed
 from ShizuMusic.utils.buttons import repo_kb
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_details,
     rich_heading,
     rich_kv_table,

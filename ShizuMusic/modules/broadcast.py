@@ -38,7 +38,7 @@ from ShizuMusic.utils.db import (
     remove_broadcast_chat,
 )
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_heading,
     rich_kv_table,

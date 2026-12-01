@@ -28,7 +28,7 @@ from ShizuMusic import bot, assistant, bot_start_time
 from ShizuMusic.modules.block import user_allowed
 from ShizuMusic.utils.buttons import support_kb as supp_markup
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_img,
@@ -119,7 +119,7 @@ async def speedtest_cmd(client, message: Message) -> None:
     result = await loop.run_in_executor(None, _run_speedtest, m)
 
     if result is None:
-        from richgram import rich_edit
+        from nextgram import rich_edit
         await rich_edit(m, rich_heading(lang["speedtest_failed"], level=3))
         return
 

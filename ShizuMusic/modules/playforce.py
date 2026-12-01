@@ -29,7 +29,7 @@ from ShizuMusic.utils.db import add_served_chat, add_served_user
 from ShizuMusic.utils.formatters import iso_to_human, iso_to_sec
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

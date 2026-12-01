@@ -21,7 +21,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 from ShizuMusic.utils.db import is_thumbnail_enabled
 from ShizuMusic.utils.formatters import progress_bar
-from richgram import rich_esc
+from nextgram import rich_esc
 
 
 def _t(lang: Optional[dict], key: str, default: str) -> str:

@@ -31,7 +31,7 @@ from ShizuMusic.utils.assistant import is_assistant_in, try_join_assistant
 from ShizuMusic.utils.db import add_served_chat, add_served_user
 from ShizuMusic.utils.formatters import fmt_time, iso_to_human, iso_to_sec, short
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

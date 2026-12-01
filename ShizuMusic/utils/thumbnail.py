@@ -14,7 +14,7 @@
 
 from typing import Optional
 
-from richgram import rich_img
+from nextgram import rich_img
 
 
 FALLBACK_THUMBNAIL = ""

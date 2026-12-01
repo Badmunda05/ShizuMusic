@@ -46,7 +46,7 @@ from ShizuMusic.utils.db import (
 )
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_kv_table,

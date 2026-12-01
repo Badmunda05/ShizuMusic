@@ -19,7 +19,7 @@ import config
 from ShizuMusic import bot
 from ShizuMusic.utils.db import is_logger_enabled, set_logger_enabled
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_kv_table,
