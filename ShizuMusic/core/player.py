@@ -63,7 +63,7 @@ from ShizuMusic.utils.logs import logger_active
 from ShizuMusic.utils.routes import notify_chat, register_panel
 from ShizuMusic.utils.thumbnail import thumbnail_html
 
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

@@ -22,7 +22,7 @@ from ShizuMusic.core.queue import clear_queue, queue_size
 from ShizuMusic.modules.block import group_allowed, user_allowed
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import rich_heading, rich_note, rich_send
+from nextgram import rich_heading, rich_note, rich_send
 
 
 # ── /stop & /end ──────────────────────────────────────────────────────────────

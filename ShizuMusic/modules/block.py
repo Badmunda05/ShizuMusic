@@ -28,7 +28,7 @@ from ShizuMusic.utils.db import (
     get_blocked_users,
 )
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_kv_table,

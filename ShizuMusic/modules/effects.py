@@ -25,7 +25,7 @@ from ShizuMusic.core.queue import peek_current
 from ShizuMusic.modules.block import group_allowed, user_allowed
 from ShizuMusic.utils.formatters import short
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

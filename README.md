@@ -6,7 +6,7 @@
 **First open-source Telegram VC music bot.**
 Fast • Smooth • Powerful — runs on Render, Koyeb, Railway, Heroku, Voroa & any VPS.
 
-Powered by [Pyrogram](https://github.com/pyrogram/pyrogram), [Py-TgCalls](https://github.com/pytgcalls/pytgcalls) & [Richgram](https://github.com/Badmunda05/richgram)
+Powered by [Pyrogram](https://github.com/pyrogram/pyrogram), [Py-TgCalls](https://github.com/pytgcalls/pytgcalls) & [Richgram](https://github.com/Badmunda05/nextgram)
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Pyrogram](https://img.shields.io/badge/Pyrogram-2.x-00BFFF?style=flat-square)
@@ -204,7 +204,7 @@ PORT=               # default: 10000 (Render / Koyeb / Voroa set it automaticall
 
 ## 🙏 Credits
 
-- [**Richgram**](https://github.com/Badmunda05/richgram) — rich message formatting library used for the bot's styled replies.
+- [**Richgram**](https://github.com/Badmunda05/nextgram) — rich message formatting library used for the bot's styled replies.
 - [Pyrogram](https://github.com/pyrogram/pyrogram) — Telegram MTProto framework.
 - [Py-TgCalls](https://github.com/pytgcalls/pytgcalls) — voice chat streaming.
 

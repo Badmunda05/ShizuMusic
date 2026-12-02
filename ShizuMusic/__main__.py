@@ -29,7 +29,7 @@ import config
 from ShizuMusic import LOGGER, assistant, bot, call_py
 from ShizuMusic.modules import ALL_MODULES
 from ShizuMusic.utils.logs import logger_active
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_kv_table,

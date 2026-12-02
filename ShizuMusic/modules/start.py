@@ -35,7 +35,7 @@ from ShizuMusic.utils.buttons import (
 from ShizuMusic.utils.db import add_broadcast_chat, add_served_chat, add_served_user
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.logs import logger_active
-from richgram import (
+from nextgram import (
     rich_details,
     rich_esc,
     rich_heading,
