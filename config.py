@@ -67,6 +67,14 @@ START_PHOTOS = [
     "https://files.catbox.moe/jgt2vm.png",
 ]
 
+# ── Emoji ─────────────────────────────────────────────────────────────────────
+# True  : keep <emoji id="..."> tags -> premium/custom emoji show (needs the
+#         assistant account to have Telegram Premium, or at least a client
+#         that supports it).
+# False : strip the <emoji id="..."> wrapper -> falls back to the plain
+#         emoji inside it (always works, no premium needed).
+PREMIUM_EMOJI = _env_bool("PREMIUM_EMOJI", True)
+
 # ── Limits ────────────────────────────────────────────────────────────────────
 MAX_DURATION_SECONDS = 1800   # 30 minutes
 QUEUE_LIMIT          = 20
