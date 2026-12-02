@@ -105,6 +105,11 @@
       "description": "Command Cooldown Time",
       "required": false,
       "value": "10"
+    },
+    "PREMIUM_EMOJI": {
+      "description": "True: show premium/custom emoji (needs assistant account with Telegram Premium). False: show normal emoji instead (works for everyone, no premium needed)",
+      "required": false,
+      "value": "True"
     }
   },
   "buildpacks": [
