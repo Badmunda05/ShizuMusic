@@ -24,7 +24,7 @@ from pyrogram.errors import RPCError, UserAlreadyParticipant
 from pyrogram.types import Message
 
 from ShizuMusic import assistant, bot
-from richgram import rich_edit, rich_esc, rich_heading, rich_note
+from nextgram import rich_edit, rich_esc, rich_heading, rich_note
 
 
 async def is_assistant_in(chat_id: int):

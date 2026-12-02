@@ -27,7 +27,7 @@ from ShizuMusic.utils.db import is_thumbnail_enabled
 from ShizuMusic.utils.thumbnail import thumbnail_html
 from ShizuMusic.utils.formatters import fmt_time, parse_dur, short
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

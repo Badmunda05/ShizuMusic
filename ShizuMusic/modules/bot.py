@@ -31,7 +31,7 @@ from ShizuMusic.utils.db import (
 )
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.logs import logger_active
-from richgram import (
+from nextgram import (
     rich_esc,
     rich_heading,
     rich_img,

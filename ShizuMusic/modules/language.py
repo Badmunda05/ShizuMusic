@@ -23,7 +23,7 @@ from ShizuMusic.utils.buttons import language_kb
 from ShizuMusic.utils.db import get_chat_lang, set_chat_lang
 from ShizuMusic.utils.language import chat_strings
 from ShizuMusic.utils.permissions import is_user_authorized
-from richgram import rich_edit, rich_heading, rich_note, rich_send
+from nextgram import rich_edit, rich_heading, rich_note, rich_send
 
 
 def _menu(chat_id: int, is_private: bool, lang: dict, current: str):

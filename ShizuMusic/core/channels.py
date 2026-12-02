@@ -16,7 +16,7 @@ import re
 from ShizuMusic import LOGGER, bot
 from ShizuMusic.utils.db import get_all_channel_links
 from ShizuMusic.utils.language import chat_strings
-from richgram import rich_heading, rich_note, rich_send
+from nextgram import rich_heading, rich_note, rich_send
 from ShizuMusic.utils.routes import group_channel, register_link, route
 
 # every command that means "same as the normal one, but for the channel"

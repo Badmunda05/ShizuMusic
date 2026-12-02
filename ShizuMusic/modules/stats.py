@@ -31,7 +31,7 @@ from ShizuMusic.utils.db import (
     is_connected,
 )
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,

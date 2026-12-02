@@ -38,7 +38,7 @@ from ShizuMusic.utils.db import (
 )
 from ShizuMusic.utils.formatters import iso_to_human, iso_to_sec, short
 from ShizuMusic.utils.language import chat_strings
-from richgram import (
+from nextgram import (
     rich_edit,
     rich_esc,
     rich_heading,
