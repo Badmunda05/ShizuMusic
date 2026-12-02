@@ -8,14 +8,11 @@
 #             Do not remove or alter the original credits.
 #
 #           Copyright © 2026 Bad Munda. All rights reserved.
-#
-#              
 # ═══════════════════════════════════════════════════════════════
 
 import random
 from typing import Optional
 
-from pyrogram import enums
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 import config
@@ -28,18 +25,33 @@ def _t(lang: Optional[dict], key: str, default: str) -> str:
     return (lang or {}).get(key, default)
 
 
-def _tg_btn(text: str, callback_data: str, style: Optional[str] = None) -> str:
+def _tg_btn(
+    text: str,
+    callback_data: str,
+    style: Optional[str] = None,
+    emoji_id: Optional[str] = None,
+) -> str:
     style_attr = f' style="{style}"' if style else ""
+    icon_attr = f' icon_custom_emoji_id="{emoji_id}"' if emoji_id else ""
     return (
-        f'<tg-button type="callback_data"{style_attr} '
+        f'<tg-button type="callback_data"{style_attr}{icon_attr} '
         f'data="{callback_data}">{text}</tg-button>'
     )
 
 
-def _url_btn(text: str, url: str, style: Optional[str] = None) -> str:
-    """Rich-message URL button — identical layout to the Support/Updates pills."""
+def _url_btn(
+    text: str,
+    url: str,
+    style: Optional[str] = None,
+    emoji_id: Optional[str] = None,
+) -> str:
+    """Rich-message URL button with optional custom emoji icon."""
     style_attr = f' style="{style}"' if style else ""
-    return f'<tg-button type="url"{style_attr} url="{url}">{text}</tg-button>'
+    icon_attr = f' icon_custom_emoji_id="{emoji_id}"' if emoji_id else ""
+    return (
+        f'<tg-button type="url"{style_attr}{icon_attr} '
+        f'url="{url}">{text}</tg-button>'
+    )
 
 
 def _lbl(lang: Optional[dict], key: str, default: str) -> str:
@@ -48,12 +60,11 @@ def _lbl(lang: Optional[dict], key: str, default: str) -> str:
 
 
 def random_style() -> Optional[str]:
-    """Random button colour — changes on every redraw (the panel refreshes every ~18s)."""
+    """Random button colour — changes on every redraw."""
     return random.choice(["success", "danger", None])
 
 
 def _bar_style(elapsed: float, total: float) -> Optional[str]:
-    """Progress-bar colour follows the progress, same bands as the inline-keyboard player."""
     pct = int((elapsed / total) * 100) if total else 0
     if pct <= 10:
         return None
@@ -77,7 +88,7 @@ def _bar_style(elapsed: float, total: float) -> Optional[str]:
 
 
 def _row(*buttons: str) -> str:
-    """One full-width row of buttons (buttons share the row equally, like Pixal Music)."""
+    """One full-width row of buttons."""
     return "<tg-button-row>" + "".join(buttons) + "</tg-button-row>"
 
 
@@ -92,12 +103,12 @@ def player_controls_kb(
 ) -> str:
     bar = progress_bar(elapsed, total)
     html = (
-        _row(_tg_btn(rich_esc(bar), "noop", _bar_style(elapsed, total)))
+        _row(_tg_btn(rich_esc(bar), "noop", _bar_style(elapsed, total), "5933749305155260825"))
         + _row(
-            _tg_btn("ʀᴇsᴜᴍᴇ", "resume", random_style()),
-            _tg_btn("ᴘᴀᴜsᴇ", "pause", random_style()),
-            _tg_btn("sᴋɪᴘ", "skip", random_style()),
-            _tg_btn("ᴇɴᴅ", "stop", random_style()),
+            _tg_btn("ʀᴇsᴜᴍᴇ", "resume", random_style(), "5926907555396718571"),
+            _tg_btn("ᴘᴀᴜsᴇ", "pause", random_style(), "5407085262675138025"),
+            _tg_btn("sᴋɪᴘ", "skip", random_style(), "5929509352095354418"),
+            _tg_btn("ᴇɴᴅ", "stop", random_style(), "5927022501606460935"),
         )
     )
 
@@ -106,39 +117,48 @@ def player_controls_kb(
 
     thumb_on = is_thumbnail_enabled(chat_id)
     try:
-        from ShizuMusic.core.autoplay import is_autoplay  # lazy: avoids import cycles
+        from ShizuMusic.core.autoplay import is_autoplay
         autoplay_on = is_autoplay(chat_id)
     except Exception:
         autoplay_on = False
 
     autoplay_label = (
-        _t(lang, "btn_autoplay_on", "🍷 ᴀᴜᴛᴏᴘʟᴀʏ | ᴏɴ") if autoplay_on
-        else _t(lang, "btn_autoplay_off", "🍷 ᴀᴜᴛᴏᴘʟᴀʏ | ᴏғғ")
+        _t(lang, "btn_autoplay_on", "ᴀᴜᴛᴏᴘʟᴀʏ | ᴏɴ") if autoplay_on
+        else _t(lang, "btn_autoplay_off", "ᴀᴜᴛᴏᴘʟᴀʏ | ᴏғғ")
     )
     thumb_label = (
-        _t(lang, "btn_thumb_on", "🖼 ᴛʜᴜᴍʙ | ᴏɴ") if thumb_on
-        else _t(lang, "btn_thumb_off", "🖼 ᴛʜᴜᴍʙ | ᴏғғ")
+        _t(lang, "btn_thumb_on", "ᴛʜᴜᴍʙ | ᴏɴ") if thumb_on
+        else _t(lang, "btn_thumb_off", "ᴛʜᴜᴍʙ | ᴏғғ")
     )
     close_label = _t(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯")
 
     html += (
         _row(
-            _tg_btn(autoplay_label, "autoplay_toggle", random_style()),
-            _tg_btn(thumb_label, "thumb_toggle", random_style()),
+            _tg_btn(
+                autoplay_label,
+                "autoplay_toggle",
+                random_style(),
+                "5084979757905347540" if autoplay_on else "5134202243486057363",
+            ),
+            _tg_btn(
+                thumb_label,
+                "thumb_toggle",
+                random_style(),
+                "5219834485389927168" if thumb_on else "5407085262675138025",
+            ),
         )
-        # Close only hides this panel — the song keeps playing.
-        + _row(_tg_btn(close_label, "close_player", "danger"))
+        + _row(_tg_btn(close_label, "close_player", "danger", "5122933683820430249"))
     )
     return html
 
 
 def support_updates_pills(lang: Optional[dict] = None) -> str:
-    """Inline 'Support' / 'Updates' pill buttons for rich messages (localized)."""
+    """Inline 'Support' / 'Updates' pill buttons for rich messages."""
     return (
         "<p>"
-        + _url_btn(_t(lang, "pill_support", "🍬 sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style())
+        + _url_btn(_t(lang, "pill_support", "sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style(), "5933723668495470258")
         + " "
-        + _url_btn(_t(lang, "pill_updates", "🍹 ᴜᴘᴅᴀᴛᴇs"), config.UPDATES_CHANNEL, random_style())
+        + _url_btn(_t(lang, "pill_updates", "ᴜᴘᴅᴀᴛᴇs"), config.UPDATES_CHANNEL, random_style(), "5958472661624426340")
         + "</p>"
     )
 
@@ -147,10 +167,9 @@ def support_updates_pills(lang: Optional[dict] = None) -> str:
 # QUEUE
 # ═════════════════════════════════════════════════════════════════════════════
 def skip_clear_kb(lang: Optional[dict] = None) -> str:
-    """Shown under 'Added to queue' when a song lands behind another one."""
     return _row(
-        _tg_btn(_lbl(lang, "btn_skip", "⌯ sᴋɪᴘ ⌯"), "skip", random_style()),
-        _tg_btn(_lbl(lang, "btn_clear", "⌯ ᴄʟᴇᴀʀ ⌯"), "clear", random_style()),
+        _tg_btn(_lbl(lang, "btn_skip", "⌯ sᴋɪᴘ ⌯"), "skip", random_style(), "5929509352095354418"),
+        _tg_btn(_lbl(lang, "btn_clear", "⌯ ᴄʟᴇᴀʀ ⌯"), "clear", random_style(), "5927022501606460935"),
     )
 
 
@@ -158,38 +177,39 @@ def skip_clear_kb(lang: Optional[dict] = None) -> str:
 # SUPPORT / REPO
 # ═════════════════════════════════════════════════════════════════════════════
 def support_kb(lang: Optional[dict] = None) -> str:
-    """Single 'Support' button (used by /ping)."""
     return _row(
-        _url_btn(_lbl(lang, "btn_support", "🍬 sᴜᴘᴘᴏʀᴛ 🍬"), config.SUPPORT_GROUP, random_style()),
+        _url_btn(_lbl(lang, "btn_support", "sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style(), "5933723668495470258"),
     )
 
 
 def repo_kb(source_url: str, lang: Optional[dict] = None) -> str:
-    """Source / Fork / Support / Updates grid (used by /repo)."""
     return (
         _row(
-            _url_btn(_lbl(lang, "btn_source", "🍡 sᴏᴜʀᴄᴇ ᴄᴏᴅᴇ 🍡"), source_url, random_style()),
-            _url_btn(_lbl(lang, "btn_fork", "🔱 ғᴏʀᴋ 🔱"), source_url, random_style()),
+            _url_btn(_lbl(lang, "btn_source", "sᴏᴜʀᴄᴇ ᴄᴏᴅᴇ"), source_url, random_style(), "5926991217064676693"),
+            _url_btn(_lbl(lang, "btn_fork", "ғᴏʀᴋ"), source_url, random_style(), "5219834485389927168"),
         )
         + _row(
-            _url_btn(_lbl(lang, "btn_support", "🍬 sᴜᴘᴘᴏʀᴛ 🍬"), config.SUPPORT_GROUP, random_style()),
-            _url_btn(_lbl(lang, "btn_updates", "🍹 ᴜᴘᴅᴀᴛᴇs 🍹"), config.UPDATES_CHANNEL, random_style()),
+            _url_btn(_lbl(lang, "btn_support", "sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style(), "5933723668495470258"),
+            _url_btn(_lbl(lang, "btn_updates", "ᴜᴘᴅᴀᴛᴇs"), config.UPDATES_CHANNEL, random_style(), "5958472661624426340"),
         )
     )
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# ADMIN INVITE  (new group / manual admin-request retry)
+# ADMIN INVITE
 # ═════════════════════════════════════════════════════════════════════════════
 def make_admin_kb(bot_id: int, styled: bool = False, lang: Optional[dict] = None) -> str:
-    """'⚡ Make me admin ⚡' — deep-links straight to the bot's profile."""
     return _row(
-        _url_btn(_lbl(lang, "btn_make_admin", "⚡ ᴍᴀᴋᴇ ᴍᴇ ᴀᴅᴍɪɴ ⚡"), f"tg://user?id={bot_id}", "danger"),
+        _url_btn(
+            _lbl(lang, "btn_make_admin", "ᴍᴀᴋᴇ ᴍᴇ ᴀᴅᴍɪɴ"),
+            f"tg://user?id={bot_id}",
+            "danger",
+            "5116116063188157350",
+        ),
     )
 
 
 def added_by_kb(user_id: int, user_name: str) -> InlineKeyboardMarkup:
-    """Small '👤 <name>' button used on the new-group log card."""
     return InlineKeyboardMarkup([[
         InlineKeyboardButton(f"👤 {user_name}", user_id=user_id),
     ]])
@@ -199,30 +219,28 @@ def added_by_kb(user_id: int, user_name: str) -> InlineKeyboardMarkup:
 # /start
 # ═════════════════════════════════════════════════════════════════════════════
 def start_private_kb(lang: Optional[dict] = None) -> str:
-    """Full 4-row panel shown on /start in a private chat."""
     return (
-        _row(_url_btn(_lbl(lang, "btn_add_me", "⛩️ ᴧᴅᴅ мᴇ ʙᴧʙʏ ⛩️"), f"{config.BOT_LINK}?startgroup=true", random_style()))
+        _row(_url_btn(_lbl(lang, "btn_add_me", "ᴧᴅᴅ мᴇ ʙᴧʙʏ"), f"{config.BOT_LINK}?startgroup=true", random_style(), "5926907555396718571"))
         + _row(
-            _url_btn(_lbl(lang, "btn_support", "🍬 sᴜᴘᴘᴏʀᴛ 🍬"), config.SUPPORT_GROUP, random_style()),
-            _url_btn(_lbl(lang, "btn_updates", "🍹 ᴜᴘᴅᴀᴛᴇs 🍹"), config.UPDATES_CHANNEL, random_style()),
+            _url_btn(_lbl(lang, "btn_support", "sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style(), "5933723668495470258"),
+            _url_btn(_lbl(lang, "btn_updates", "ᴜᴘᴅᴀᴛᴇs"), config.UPDATES_CHANNEL, random_style(), "5958472661624426340"),
         )
-        + _row(_tg_btn(_lbl(lang, "btn_help", "🏩 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs 🏩"), "show_help", random_style()))
+        + _row(_tg_btn(_lbl(lang, "btn_help", "ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs"), "show_help", random_style(), "5219834485389927168"))
         + _row(
-            _url_btn(_lbl(lang, "btn_owner", "🫧 ᴏᴡɴᴇʀ 🫧"), f"tg://user?id={config.OWNER_ID}", random_style()),
-            _url_btn(_lbl(lang, "btn_source_short", "🍡 sᴏᴜʀᴄᴇ 🍡"), "https://github.com/Badmunda05/ShizuMusic/fork", random_style()),
+            _url_btn(_lbl(lang, "btn_owner", "ᴏᴡɴᴇʀ"), f"tg://user?id={config.OWNER_ID}", random_style(), "5116116063188157350"),
+            _url_btn(_lbl(lang, "btn_source_short", "sᴏᴜʀᴄᴇ"), "https://github.com/Badmunda05/ShizuMusic/fork", random_style(), "5926991217064676693"),
         )
-        + _row(_tg_btn(_lbl(lang, "btn_language", "🌐 ʟᴀɴɢᴜᴀɢᴇ"), "show_lang", random_style()))
+        + _row(_tg_btn(_lbl(lang, "btn_language", "ʟᴀɴɢᴜᴀɢᴇ"), "show_lang", random_style(), "5206587423269593472"))
     )
 
 
 def start_group_kb(lang: Optional[dict] = None) -> str:
-    """Short 2-row panel shown on /start inside a group."""
     return (
         _row(
-            _url_btn(_lbl(lang, "btn_add_me", "⛩️ ᴧᴅᴅ мᴇ ʙᴧʙʏ ⛩️"), f"{config.BOT_LINK}?startgroup=true", random_style()),
-            _url_btn(_lbl(lang, "btn_support", "🍬 sᴜᴘᴘᴏʀᴛ 🍬"), config.SUPPORT_GROUP, random_style()),
+            _url_btn(_lbl(lang, "btn_add_me", "ᴧᴅᴅ мᴇ ʙᴧʙʏ"), f"{config.BOT_LINK}?startgroup=true", random_style(), "5926907555396718571"),
+            _url_btn(_lbl(lang, "btn_support", "sᴜᴘᴘᴏʀᴛ"), config.SUPPORT_GROUP, random_style(), "5933723668495470258"),
         )
-        + _row(_tg_btn(_lbl(lang, "btn_help", "🏩 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs 🏩"), "show_help", random_style()))
+        + _row(_tg_btn(_lbl(lang, "btn_help", "ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs"), "show_help", random_style(), "5219834485389927168"))
     )
 
 
@@ -230,53 +248,48 @@ def start_group_kb(lang: Optional[dict] = None) -> str:
 # HELP MENU
 # ═════════════════════════════════════════════════════════════════════════════
 def _help_grid(lang: Optional[dict] = None) -> str:
-    """The 3x3 category grid shared by every /help keyboard (localized labels)."""
-
-    def b(key: str, default: str, data: str) -> str:
-        return _tg_btn(_lbl(lang, key, default), data, random_style())
+    def b(key: str, default: str, data: str, eid: str) -> str:
+        return _tg_btn(_lbl(lang, key, default), data, random_style(), eid)
 
     return (
         _row(
-            b("help_btn_admin", "ᴧᴅᴍɪɴ", "help_admin"),
-            b("help_btn_autoplay", "ᴧ-ᴘʟᴀʏ", "help_autoplay"),
-            b("help_btn_gcast", "ɢ-ᴄᴧsᴛ", "help_gcast"),
+            b("help_btn_admin", "ᴧᴅᴍɪɴ", "help_admin", "5116116063188157350"),
+            b("help_btn_autoplay", "ᴧ-ᴘʟᴀʏ", "help_autoplay", "5134202243486057363"),
+            b("help_btn_gcast", "ɢ-ᴄᴧsᴛ", "help_gcast", "5958472661624426340"),
         )
         + _row(
-            b("help_btn_blchat", "ʙʟ-ᴄʜᴧᴛ", "help_blchat"),
-            b("help_btn_blusers", "ʙʟ-ᴜsᴇʀs", "help_blusers"),
-            b("help_btn_ping", "ᴘɪɴɢ", "help_ping"),
+            b("help_btn_blchat", "ʙʟ-ᴄʜᴧᴛ", "help_blchat", "5927022501606460935"),
+            b("help_btn_blusers", "ʙʟ-ᴜsᴇʀs", "help_blusers", "5927022501606460935"),
+            b("help_btn_ping", "ᴘɪɴɢ", "help_ping", "5134183530313548836"),
         )
         + _row(
-            b("help_btn_play", "ᴘʟᴀʏ", "help_play"),
-            b("help_btn_speed", "sᴘᴇᴇᴅ", "help_speed"),
-            b("help_btn_info", "ɪɴғᴏ", "help_info"),
+            b("help_btn_play", "ᴘʟᴀʏ", "help_play", "5933749305155260825"),
+            b("help_btn_speed", "sᴘᴇᴇᴅ", "help_speed", "5929229483436412274"),
+            b("help_btn_info", "ɪɴғᴏ", "help_info", "5926941352494370375"),
         )
         + _row(
-            b("help_btn_playlist", "ᴘʟᴀʏʟɪsᴛ", "help_playlist"),
-            b("help_btn_channel", "ᴄʜᴀɴɴᴇʟ", "help_channel"),
+            b("help_btn_playlist", "ᴘʟᴀʏʟɪsᴛ", "help_playlist", "5929509352095354418"),
+            b("help_btn_channel", "ᴄʜᴀɴɴᴇʟ", "help_channel", "5958472661624426340"),
         )
     )
 
 
 def help_menu_kb(lang: Optional[dict] = None) -> str:
-    """/help — grid + a Close button (nothing to go 'back' to yet)."""
     return _help_grid(lang) + _row(
-        _tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger"),
+        _tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger", "5122933683820430249"),
     )
 
 
 def help_menu_home_kb(lang: Optional[dict] = None) -> str:
-    """'show_help' callback (returning to the grid from a category) — grid + Home."""
     return _help_grid(lang) + _row(
-        _tg_btn(_lbl(lang, "btn_home", "⌯ ʜᴏᴍᴇ ⌯"), "go_back", random_style()),
+        _tg_btn(_lbl(lang, "btn_home", "⌯ ʜᴏᴍᴇ ⌯"), "go_back", random_style(), "5084979757905347540"),
     )
 
 
 def help_back_kb(lang: Optional[dict] = None) -> str:
-    """Under every category screen: Back to grid / Close."""
     return (
-        _row(_tg_btn(_lbl(lang, "btn_back", "⌯ ʙᴀᴄᴋ ⌯"), "show_help", random_style()))
-        + _row(_tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger"))
+        _row(_tg_btn(_lbl(lang, "btn_back", "⌯ ʙᴀᴄᴋ ⌯"), "show_help", random_style(), "5084979757905347540"))
+        + _row(_tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger", "5122933683820430249"))
     )
 
 
@@ -295,6 +308,7 @@ def language_kb(
             rich_esc(f"✓ {name}" if code == current else name),
             f"setlang:{code}",
             random_style(),
+            "5084979757905347540" if code == current else None,
         )
         for code, name in languages_present.items()
     ]
@@ -302,7 +316,6 @@ def language_kb(
         _row(*buttons[i:i + row_width]) for i in range(0, len(buttons), row_width)
     )
     if show_home:
-        html += _row(_tg_btn(_lbl(lang, "btn_home", "⌯ ʜᴏᴍᴇ ⌯"), "go_back", random_style()))
-    html += _row(_tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger"))
+        html += _row(_tg_btn(_lbl(lang, "btn_home", "⌯ ʜᴏᴍᴇ ⌯"), "go_back", random_style(), "5084979757905347540"))
+    html += _row(_tg_btn(_lbl(lang, "btn_close", "⌯ ᴄʟᴏsᴇ ⌯"), "close_help", "danger", "5122933683820430249"))
     return html
-    
