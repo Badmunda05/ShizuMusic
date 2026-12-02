@@ -36,9 +36,23 @@ import re
 
 import yaml
 
+import config
+
 logger = logging.getLogger(__name__)
 
 _LANGS_DIR = os.path.join(os.path.dirname(__file__), "langs")
+
+# Matches <emoji id="...">X</emoji> and keeps only the X (plain emoji) inside.
+_EMOJI_TAG_RE = re.compile(r'<emoji id="[^"]*">(.*?)</emoji>')
+
+
+def _strip_premium_emoji(data: dict) -> dict:
+    """Drop the <emoji id="..."> wrapper, keeping the plain emoji inside —
+    used when config.PREMIUM_EMOJI is False."""
+    for key, value in data.items():
+        if isinstance(value, str) and "<emoji" in value:
+            data[key] = _EMOJI_TAG_RE.sub(r"\1", value)
+    return data
 
 # A language *code* is the file name without ".yml" — keep it to something
 # sane (2-3 letters, optionally "-REGION") so it can't collide with real
@@ -90,6 +104,8 @@ def _load_all() -> None:
         logger.error("[strings] strings/langs/en.yml is missing or broken — "
                       "the bot needs this file to run.")
         base = {"name": "🇺🇸 English"}
+    if not config.PREMIUM_EMOJI:
+        base = _strip_premium_emoji(base)
     languages[DEFAULT_LANG] = base
     languages_present[DEFAULT_LANG] = base["name"]
 
@@ -115,6 +131,9 @@ def _load_all() -> None:
         # fill anything the translation hasn't gotten to yet with English
         for key, value in languages[DEFAULT_LANG].items():
             data.setdefault(key, value)
+
+        if not config.PREMIUM_EMOJI:
+            data = _strip_premium_emoji(data)
 
         languages[code] = data
         languages_present[code] = data["name"]
