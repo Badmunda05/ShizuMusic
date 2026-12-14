@@ -62,8 +62,8 @@ PORT             = int(os.getenv("PORT", 8080))
 # USE_COOKIES=False : download API first, plain yt-dlp only if the API fails
 # Default: False when API_URL + API_KEY are set, otherwise True.
 # No API is hard-coded here — set your own via env (API_URL / API_KEY).
-API_URL   = (os.getenv("https://apisparrow.site/") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
-API_KEY   = (os.getenv("sparrowcoWHQXeYd2p3nPaVpGYNYSog") or os.getenv("YT_API_KEY") or "").strip()
+API_URL   = (os.getenv("https://3-25-100-233.sslip.io/download?url=G8PU1HjZZj4&type=audio&api_key=ZEFRONFREE984312309335K") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
+API_KEY   = (os.getenv("ZEFRONFREE984312309335K") or os.getenv("YT_API_KEY") or "").strip()
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -108,7 +108,7 @@ START_PHOTOS = [
 PREMIUM_EMOJI = _env_bool("PREMIUM_EMOJI", True)
 
 # ── Limits ────────────────────────────────────────────────────────────────────
-MAX_DURATION_SECONDS = 3600   # 60 minutes
+MAX_DURATION_SECONDS = 5400   # 90 minutes
 QUEUE_LIMIT          = 20
 COOLDOWN             = 10     # seconds between /play per chat
 
