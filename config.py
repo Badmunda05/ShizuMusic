@@ -8,12 +8,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ── Required ──────────────────────────────────────────────────────────────────
-API_ID          = int(os.environ["API_ID"])
-API_HASH        = os.environ["API_HASH"]
-BOT_TOKEN       = os.environ["BOT_TOKEN"]
-STRING_SESSION  = os.environ["STRING_SESSION"]
-MONGO_DB_URL    = os.environ["MONGO_DB_URL"]
-OWNER_ID        = int(os.environ["OWNER_ID"])
+API_ID          = int(os.environ["24503270"])
+API_HASH        = os.environ["53b04d58c085c3136ceda8036ee9a1da"]
+BOT_TOKEN       = os.environ["9134763411:AAEyB-Ic5zATk4T1DzV7OhGUMUNTqcJvnDs"]
+STRING_SESSION  = os.environ["BQCZzqEADE4_tMDQKrvGlUUXL6Q6FAQOv66T8r714dYdQclXoXK-h2TN-5Lq2aFqxjvv9dPLo3jmF02iojHufTxjlfg83ejPMKPYsdeb6XEhVRVwmL51HoSdHf4DppTVC2swnrZ9dELewKHuM9G7x5T7_8OSNqQyi9BbMhbs8bSmOoMtO1zx5JTjRUiq4rCMUyi5ybXRxN9rmxbXxcx6O9Fox3hliSZ_54-6snSGY1F6QHmoktry2W78lO2dgT41tUnd6UTNmPXs8uzAgSTOqDpvt28oDD3v12sB4IAa7S4UQJtnzx8BAppUSxRKLyuuU0tFDLaaLQr_6peXP0eFB-WywizcGAAAAAIe68jjAA"]
+MONGO_DB_URL    = os.environ["mongodb+srv://New:Mahata@cluster0.ulwkfg2.mongodb.net/"]
+OWNER_ID        = int(os.environ["8528069633"])
 
 # Owner username (no @). Used for the OWNER button instead of the user id.
 OWNER_USER = (
@@ -23,7 +23,7 @@ OWNER_USER = (
 )
 
 # ── Optional ──────────────────────────────────────────────────────────────────
-BOT_NAME         = os.getenv("BOT_NAME", "Shizu Music")
+BOT_NAME         = os.getenv("BOT_NAME", "Jannat Music")
 def _tg_url(name: str, default: str) -> str:
     """Turn '@chat', 'chat', 't.me/chat' or a full link into a valid
     https://t.me/... URL. Telegram rejects the WHOLE message with
@@ -37,9 +37,9 @@ def _tg_url(name: str, default: str) -> str:
     return f"https://t.me/{v}" if v else default
 
 
-BOT_LINK         = _tg_url("BOT_LINK", "https://t.me/ShizuMusicBot")
-UPDATES_CHANNEL  = _tg_url("UPDATES_CHANNEL", "https://t.me/PBX_UPDATE")
-SUPPORT_GROUP    = _tg_url("SUPPORT_GROUP", "https://t.me/PBXCHATS")
+BOT_LINK         = _tg_url("BOT_LINK", "https://t.me/JannatXMusicBot")
+UPDATES_CHANNEL  = _tg_url("UPDATES_CHANNEL", "https://t.me/SM_ZONE")
+SUPPORT_GROUP    = _tg_url("SUPPORT_GROUP", "https://t.me/GreyXSoul")
 def _logger_target():
     value = os.getenv("LOGGER_ID", "0").strip()
     if not value:
@@ -53,7 +53,7 @@ def _logger_target():
 
 LOGGER_ID = _logger_target()
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
-SESSION_NAME     = os.getenv("SESSION_NAME", "ShizuMusic")
+SESSION_NAME     = os.getenv("SESSION_NAME", "JannatMusic")
 PORT             = int(os.getenv("PORT", 10000))
 
 # ── Download config (cookies first, API as fallback) ─────────────────────────
@@ -61,8 +61,8 @@ PORT             = int(os.getenv("PORT", 10000))
 # USE_COOKIES=False : download API first, plain yt-dlp only if the API fails
 # Default: False when API_URL + API_KEY are set, otherwise True.
 # No API is hard-coded here — set your own via env (API_URL / API_KEY).
-API_URL   = (os.getenv("API_URL") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
-API_KEY   = (os.getenv("API_KEY") or os.getenv("YT_API_KEY") or "").strip()
+API_URL   = (os.getenv("https://apisparrow.site/") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
+API_KEY   = (os.getenv("sparrowcoWHQXeYd2p3nPaVpGYNYSog") or os.getenv("YT_API_KEY") or "").strip()
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -95,7 +95,7 @@ YT_STREAM_TIMEOUT = 900   # 15 min  — download / stream long songs
 
 #── Start ───────────────────────────────────────────────────────────────────────
 START_PHOTOS = [
-    "https://files.catbox.moe/jgt2vm.png",
+    "https://i.ibb.co/twrhHCGg/photo-AQADyx-Vr-G-n-RAVV.jpg",
 ]
 
 # ── Emoji ─────────────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ START_PHOTOS = [
 PREMIUM_EMOJI = _env_bool("PREMIUM_EMOJI", True)
 
 # ── Limits ────────────────────────────────────────────────────────────────────
-MAX_DURATION_SECONDS = 1800   # 30 minutes
+MAX_DURATION_SECONDS = 3600   # 60 minutes
 QUEUE_LIMIT          = 20
 COOLDOWN             = 10     # seconds between /play per chat
 
