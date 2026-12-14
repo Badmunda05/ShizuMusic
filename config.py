@@ -55,7 +55,7 @@ def _logger_target():
 LOGGER_ID = _logger_target()
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
 SESSION_NAME     = os.getenv("SESSION_NAME", "JannatMusic")
-PORT             = int(os.getenv("PORT", 10000))
+PORT             = int(os.getenv("PORT", 8080))
 
 # ── Download config (cookies first, API as fallback) ─────────────────────────
 # USE_COOKIES=True  : yt-dlp + cookies first, download API is the fallback
