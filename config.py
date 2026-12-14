@@ -8,12 +8,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ── Required ──────────────────────────────────────────────────────────────────
-API_ID          = int(os.environ["24503270"])
-API_HASH        = os.environ["53b04d58c085c3136ceda8036ee9a1da"]
-BOT_TOKEN       = os.environ["9134763411:AAEyB-Ic5zATk4T1DzV7OhGUMUNTqcJvnDs"]
-STRING_SESSION  = os.environ["BQCZzqEADE4_tMDQKrvGlUUXL6Q6FAQOv66T8r714dYdQclXoXK-h2TN-5Lq2aFqxjvv9dPLo3jmF02iojHufTxjlfg83ejPMKPYsdeb6XEhVRVwmL51HoSdHf4DppTVC2swnrZ9dELewKHuM9G7x5T7_8OSNqQyi9BbMhbs8bSmOoMtO1zx5JTjRUiq4rCMUyi5ybXRxN9rmxbXxcx6O9Fox3hliSZ_54-6snSGY1F6QHmoktry2W78lO2dgT41tUnd6UTNmPXs8uzAgSTOqDpvt28oDD3v12sB4IAa7S4UQJtnzx8BAppUSxRKLyuuU0tFDLaaLQr_6peXP0eFB-WywizcGAAAAAIe68jjAA"]
-MONGO_DB_URL    = os.environ["mongodb+srv://New:Mahata@cluster0.ulwkfg2.mongodb.net/"]
-OWNER_ID        = int(os.environ["8528069633"])
+API_ID = int(os.environ["API_ID"])
+API_HASH = os.environ["API_HASH"]
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+STRING_SESSION = os.environ["STRING_SESSION"]
+MONGO_DB_URL = os.environ["MONGO_DB_URL"]
+OWNER_ID = int(os.environ["OWNER_ID"])
+
 
 # Owner username (no @). Used for the OWNER button instead of the user id.
 OWNER_USER = (
