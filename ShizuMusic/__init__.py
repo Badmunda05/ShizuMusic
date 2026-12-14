@@ -22,16 +22,9 @@ from pytgcalls import PyTgCalls
 import config
 
 # ── Logging ───────────────────────────────────────────────────────────────────
-logging.basicConfig(
-    format="[%(asctime)s - %(levelname)s] - %(name)s - %(message)s",
-    datefmt="%d-%b-%y %H:%M:%S",
-    handlers=[logging.FileHandler("log.txt"), logging.StreamHandler()],
-    level=logging.INFO,
-)
-logging.getLogger("pyrogram").setLevel(logging.ERROR)
-logging.getLogger("pytgcalls").setLevel(logging.ERROR)
+from ShizuMusic.Logs import setup_logging
 
-LOGGER         = logging.getLogger(__name__)
+LOGGER = setup_logging()
 bot_start_time = time.time()
 
 # ── Bot client ────────────────────────────────────────────────────────────────

@@ -60,7 +60,7 @@ def _run_flask() -> None:
 # ── Keep-Alive ────────────────────────────────────────────────────────────────
 
 def _keep_alive() -> None:
-    url = os.getenv("RENDER_EXTERNAL_URL", f"http://0.0.0.0:{config.PORT}")
+    url = os.getenv("RENDER_EXTERNAL_URL", f"http://127.0.0.1:{config.PORT}")
     while True:
         try:
             requests.get(url, timeout=10)
@@ -102,9 +102,7 @@ async def _notify_owner(me, assistant_username: str) -> None:
         )
 
     except Exception as e:
-        LOGGER.warning(
-            f"Logger Notification Error : {e}"
-        )
+        LOGGER.exception("Logger notification failed; check channel access and posting permission")
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
@@ -142,7 +140,7 @@ if __name__ == "__main__":
                 LOGGER.warning(f"FLOOD_WAIT — sleeping {wait}s (attempt {attempt + 1}/10)")
                 time.sleep(wait)
             else:
-                LOGGER.error(f"Bot start failed: {e}")
+                LOGGER.exception("Bot start failed")
                 sys.exit(1)
     else:
         LOGGER.error("Bot failed to start after 10 attempts")
@@ -150,6 +148,8 @@ if __name__ == "__main__":
 
     me = bot.get_me()
     LOGGER.info(f"Bot: @{me.username}")
+    if not os.getenv("BOT_LINK") and me.username:
+        config.BOT_LINK = f"https://t.me/{me.username}"
     import ShizuMusic
     from pytgcalls import PyTgCalls
     ShizuMusic.call_py = PyTgCalls(assistant)
@@ -198,7 +198,7 @@ if __name__ == "__main__":
         ASSISTANT_USERNAME = am.username or ""
         LOGGER.info(f"Assistant: @{ASSISTANT_USERNAME}")
     except Exception as e:
-        LOGGER.error(f"Assistant start failed: {e}")
+        LOGGER.exception("Assistant start failed")
         sys.exit(1)
 
     # 7. PyTgCalls
@@ -219,13 +219,22 @@ if __name__ == "__main__":
             importlib.import_module(f"ShizuMusic.modules.{mod}")
             LOGGER.info(f"Loaded module: {mod}")
         except Exception as e:
-            LOGGER.error(f"Failed to load module {mod}: {e}")
+            LOGGER.exception(f"Failed to load module {mod}")
 
     # 10. Stream-end handler
     try:
         import ShizuMusic.core.call  # noqa: F401
     except Exception as e:
-        LOGGER.error(f"Failed to load call handler: {e}")
+        LOGGER.exception("Failed to load call handler")
+
+    # Resolve the log destination after the bot has authenticated.
+    if config.LOGGER_ID:
+        try:
+            log_chat = bot.get_chat(config.LOGGER_ID)
+            config.LOGGER_ID = log_chat.id
+            LOGGER.info("Logger chat resolved: %s (%s)", log_chat.title, log_chat.id)
+        except Exception:
+            LOGGER.exception("LOGGER_ID lookup failed; check channel username/ID and bot membership")
 
     # 11. Notify owner
     loop = asyncio.get_event_loop()

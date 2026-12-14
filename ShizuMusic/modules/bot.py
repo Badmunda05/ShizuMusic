@@ -115,7 +115,7 @@ async def bot_added_watcher(_, message: Message) -> None:
                 (en["kv_added_by"], added_by_mention),
             ]
             log_kb = (
-                added_by_kb(added_by.id, added_by.first_name)
+                added_by_kb(added_by.username, added_by.first_name)
                 if added_by else None
             )
 

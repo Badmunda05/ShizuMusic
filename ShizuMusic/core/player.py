@@ -13,6 +13,7 @@
 # ═══════════════════════════════════════════════════════════════
 
 import asyncio
+import re
 import random
 import time
 
@@ -83,10 +84,20 @@ from ShizuMusic.utils.youtube import (
 # ─────────────────────────────────────────────
 
 
+_EMOJI_TAG = re.compile(r'<(?:tg-)?emoji\b[^>]*>(.*?)</(?:tg-)?emoji>', re.S)
+
+
+def _plain_emoji(html_text: str) -> str:
+    """Premium <emoji id=..>X</emoji> -> normal X. The player panel uses only
+    normal emoji: an invalid premium id makes Telegram reject the whole
+    message (RICH_MESSAGE_EMOJI_INVALID), which also broke progress edits."""
+    return _EMOJI_TAG.sub(r"\1", html_text or "")
+
+
 def _now_playing_content(song: dict, lang: dict, show_thumb: bool = True) -> str:
     """Now-playing rich message content (thumbnail only if the chat has it ON)."""
 
-    return (
+    return _plain_emoji(
         rich_heading(
             lang["now_playing_title"],
             level=3
@@ -97,13 +108,12 @@ def _now_playing_content(song: dict, lang: dict, show_thumb: bool = True) -> str
             (lang["kv_duration"], rich_esc(song.get("duration", "?"))),
             (lang["kv_by"], rich_esc(song["requester"])),
         ])
-        + support_updates_pills(lang)
     )
 
 
 def _now_playing_kb(elapsed: float, total: float, chat_id=None, lang=None) -> str:
-    """Player buttons as rich HTML — append to the message content."""
-    return player_controls_kb(elapsed, total, chat_id, lang)
+    """Player buttons as rich HTML (normal emoji only)."""
+    return _plain_emoji(player_controls_kb(elapsed, total, chat_id, lang))
 
 
 _panel_content: dict = {}
@@ -254,6 +264,8 @@ async def play_song(
             media_path = await resolve_video_stream(url)
         else:
             media_path = await resolve_stream(url)
+        # remember the local copy so it is deleted when the song ends or is skipped
+        song["file_path"] = media_path
 
     except Exception as e:
         try:
@@ -267,6 +279,22 @@ async def play_song(
             + rich_note(f"<code>{rich_esc(e)}</code>"),
         )
         return
+
+    if not song.get("duration_seconds"):
+        try:
+            proc = await asyncio.create_subprocess_exec("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", media_path, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                out, _ = await asyncio.wait_for(proc.communicate(), 10)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                raise
+            sec = int(float(out.strip()))
+            if sec > 0:
+                song["duration_seconds"] = sec
+                song["duration"] = f"{sec // 60}:{sec % 60:02d}"
+        except Exception as e:
+            LOGGER.warning(f"[duration] {e}")
 
     # ─────────────────────────────────────────
     # AUTO EFFECTS
@@ -449,12 +477,7 @@ async def play_song(
     content = _now_playing_content(song, lang, is_thumbnail_enabled(chat_id))
     kb = _now_playing_kb(0, total, chat_id, lang)
 
-    try:
-        pmsg = await rich_edit(message, content + kb)
-        if pmsg is None:
-            pmsg = message
-    except Exception:
-        pmsg = await rich_send(bot, chat_id, content + kb)
+    pmsg = await _send_panel(chat_id, message, content + kb)
 
     _panel_content[(chat_id, pmsg.id)] = content
     # channel play: the panel lives in the group but its buttons drive the channel VC
@@ -494,6 +517,42 @@ async def play_song(
                 logger_content,
             )
         )
+
+
+async def _send_panel(chat_id: int, loading_msg, html_text: str):
+    """Send the now-playing panel as a fresh message and delete "Loading...".
+
+    nextgram's rich_edit/rich_send hide Telegram errors (debug log only), so
+    a bad panel used to leave "Loading..." stuck forever. Here the real
+    error is logged, then we fall back step by step so a panel ALWAYS shows.
+    """
+    pmsg = None
+    try:
+        from nextgram.rich_ui import _input_rich
+        pmsg = await bot.send_rich_message(chat_id=chat_id, rich_message=_input_rich(html_text))
+    except Exception as e:
+        LOGGER.error(f"[player] panel send failed: {type(e).__name__}: {e}")
+        # retry without premium emoji tags (bad emoji id is a common cause)
+        try:
+            import re as _re
+            plain = _re.sub(r'<(?:tg-)?emoji\b[^>]*>(.*?)</(?:tg-)?emoji>', r'\1', html_text, flags=_re.S)
+            pmsg = await bot.send_rich_message(chat_id=chat_id, rich_message=_input_rich(plain))
+            LOGGER.warning("[player] panel sent WITHOUT premium emoji (an emoji id is invalid)")
+        except Exception as e2:
+            LOGGER.error(f"[player] panel send (no emoji) failed: {type(e2).__name__}: {e2}")
+            try:
+                pmsg = await rich_send(bot, chat_id, html_text)   # nextgram plain fallback
+            except Exception as e3:
+                LOGGER.error(f"[player] panel fallback failed: {e3}")
+
+    if pmsg is None:
+        return loading_msg
+
+    try:
+        await loading_msg.delete()
+    except Exception:
+        pass
+    return pmsg
 
 
 async def _chat_name(chat_id: int, message=None) -> str:

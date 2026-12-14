@@ -226,6 +226,7 @@ async def on_callback(client, cbq: CallbackQuery) -> None:
             )
             await play_song(chat_id, dm, nxt)
         else:
+            await leave_vc(chat_id)
             await cbq.answer(lang["cb_queue_empty_toast"], show_alert=True)
 
     # ── STOP ────────────────────────────────────────────────────────────

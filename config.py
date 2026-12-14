@@ -15,12 +15,43 @@ STRING_SESSION  = os.environ["STRING_SESSION"]
 MONGO_DB_URL    = os.environ["MONGO_DB_URL"]
 OWNER_ID        = int(os.environ["OWNER_ID"])
 
+# Owner username (no @). Used for the OWNER button instead of the user id.
+OWNER_USER = (
+    os.getenv("OWNER_USER", "").strip()
+    .replace("https://t.me/", "").replace("http://t.me/", "").replace("t.me/", "")
+    .lstrip("@").strip("/")
+)
+
 # ── Optional ──────────────────────────────────────────────────────────────────
 BOT_NAME         = os.getenv("BOT_NAME", "Shizu Music")
-BOT_LINK         = os.getenv("BOT_LINK", "https://t.me/ShizuMusicBot")
-UPDATES_CHANNEL  = os.getenv("UPDATES_CHANNEL", "https://t.me/PBX_UPDATE")
-SUPPORT_GROUP    = os.getenv("SUPPORT_GROUP", "https://t.me/PBXCHATS")
-LOGGER_ID        = int(os.getenv("LOGGER_ID", "0"))
+def _tg_url(name: str, default: str) -> str:
+    """Turn '@chat', 'chat', 't.me/chat' or a full link into a valid
+    https://t.me/... URL. Telegram rejects the WHOLE message with
+    BUTTON_URL_INVALID if any button has a bad url."""
+    v = (os.getenv(name) or "").strip().strip('"').strip("'")
+    if not v:
+        return default
+    if v.startswith(("https://", "http://", "tg://")):
+        return v.replace("http://", "https://", 1)
+    v = v.replace("t.me/", "").replace("telegram.me/", "").lstrip("@").strip("/")
+    return f"https://t.me/{v}" if v else default
+
+
+BOT_LINK         = _tg_url("BOT_LINK", "https://t.me/ShizuMusicBot")
+UPDATES_CHANNEL  = _tg_url("UPDATES_CHANNEL", "https://t.me/PBX_UPDATE")
+SUPPORT_GROUP    = _tg_url("SUPPORT_GROUP", "https://t.me/PBXCHATS")
+def _logger_target():
+    value = os.getenv("LOGGER_ID", "0").strip()
+    if not value:
+        return 0
+    if value.lstrip("-").isdigit():
+        return int(value)
+    if value.startswith(("https://t.me/", "http://t.me/")):
+        value = value.split("t.me/", 1)[1].strip("/")
+    return "@" + value.lstrip("@")
+
+
+LOGGER_ID = _logger_target()
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
 SESSION_NAME     = os.getenv("SESSION_NAME", "ShizuMusic")
 PORT             = int(os.getenv("PORT", 10000))

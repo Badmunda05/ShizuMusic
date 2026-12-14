@@ -106,6 +106,8 @@ async def skip_cmd(_, message: Message) -> None:
         )
         await play_song(chat_id, dm, nxt)
     else:
+        from ShizuMusic.core.call import leave_vc
+        await leave_vc(chat_id)
         await rich_edit(
             sm,
             rich_heading(lang["skip_skipped_title"], level=3)

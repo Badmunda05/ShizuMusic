@@ -37,6 +37,10 @@
       "description": "Your Telegram User ID",
       "required": true
     },
+    "OWNER_USER": {
+      "description": "Your Telegram username without @ (used for the OWNER button)",
+      "required": false
+    },
     "API_URL": {
       "description": "Optional download API base URL (your own API). Used as fallback when USE_COOKIES=True, or first when USE_COOKIES=False",
       "required": false
@@ -107,7 +111,7 @@
       "value": "10"
     },
     "PREMIUM_EMOJI": {
-      "description": "True: show premium/custom emoji (needs assistant account with Telegram Premium). False: show normal emoji instead (works for everyone, no premium needed)",
+      "description": "True (or yes): enable custom/premium emojis in rich messages and buttons. False: use standard emoji fallbacks in configurable helpers. Telegram support and permissions apply.",
       "required": false,
       "value": "True"
     }

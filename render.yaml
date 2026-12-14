@@ -26,6 +26,9 @@ services:
       - key: OWNER_ID
         sync: false
 
+      - key: OWNER_USER
+        sync: false
+
       - key: LOGGER_ID
         sync: false
 
@@ -76,3 +79,6 @@ services:
 
       - key: COOLDOWN
         value: "10"
+
+      - key: PREMIUM_EMOJI
+        value: "True"
