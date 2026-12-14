@@ -25,6 +25,12 @@ def get_queue(chat_id: int) -> list:
 def add_to_queue(chat_id: int, song: dict) -> int:
     queue = chat_queues.setdefault(chat_id, [])
     queue.append(song)
+    if len(queue) > 1:
+        try:
+            from ShizuMusic.utils.youtube import schedule_queue_download
+            schedule_queue_download(song)
+        except RuntimeError:
+            pass
     return len(queue)
 
 

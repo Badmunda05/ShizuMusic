@@ -21,7 +21,7 @@ from pyrogram.errors import FloodWait
 from pyrogram.types import Message
 
 import config
-from ShizuMusic import bot
+from ShizuMusic import LOGGER, bot
 from config import START_PHOTOS
 from ShizuMusic.modules.block import user_allowed
 from ShizuMusic.strings import DEFAULT_LANG, get_string
@@ -69,6 +69,40 @@ def _onboarding_body(lang: dict, uid: int, name: str) -> str:
     )
 
 
+# ── Rich /start sender with real error logging ─────────────────────────────────
+# rich_send() hides Telegram's error and silently drops to plain text.
+# This calls send_rich_message() directly, logs the REAL error, and tries
+# simpler versions (no image / no buttons) before giving up.
+async def _send_start_rich(chat_id: int, variants: list):
+    """Send via send_rich_message() exactly like nextgram.rich_send does,
+    but LOG the real Telegram error instead of silently going plain."""
+    try:
+        from nextgram.rich_ui import _input_rich
+    except ImportError:
+        _input_rich = None
+    if _input_rich is None:
+        LOGGER.error("[start] nextgram._input_rich not found")
+        return None
+
+    for label, html_text in variants:
+        for attempt in range(2):
+            try:
+                msg = await bot.send_rich_message(
+                    chat_id=chat_id,
+                    rich_message=_input_rich(html_text),
+                )
+                if label != "full":
+                    LOGGER.warning(f"[start] rich /start sent as '{label}' (full version failed)")
+                return msg
+            except FloodWait as fw:
+                await asyncio.sleep(fw.value + 1)
+                continue
+            except Exception as e:
+                LOGGER.error(f"[start] rich '{label}' failed: {type(e).__name__}: {e}")
+                break
+    return None
+
+
 # ── /start ─────────────────────────────────────────────────────────────────────
 
 @bot.on_message(filters.command("start") & user_allowed)
@@ -96,14 +130,21 @@ async def start_handler(_, message: Message) -> None:
     # ── Private ───────────────────────────────────────────────────────────────
     if chat_type == ChatType.PRIVATE:
 
-        caption = rich_img(photo) + _onboarding_body(lang, uid, name)
+        body = _onboarding_body(lang, uid, name)
         kb = start_private_kb(lang)
-
-        try:
-            sent = await rich_send(bot, chat_id, caption + kb)
-        except FloodWait as fw:
-            await asyncio.sleep(fw.value + 1)
-            sent = await rich_send(bot, chat_id, caption + kb)
+        sent = await _send_start_rich(chat_id, [
+            ("full", rich_img(photo) + body + kb),
+            ("no-image", body + kb),
+            ("no-buttons", rich_img(photo) + body),
+            ("text-only", body),
+        ])
+        if sent is None:
+            # last resort: old behaviour (nextgram plain fallback)
+            try:
+                sent = await rich_send(bot, chat_id, rich_img(photo) + body + kb)
+            except FloodWait as fw:
+                await asyncio.sleep(fw.value + 1)
+                sent = await rich_send(bot, chat_id, rich_img(photo) + body + kb)
 
         try:
             add_broadcast_chat(chat_id, "private")

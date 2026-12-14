@@ -3,8 +3,8 @@ py-yt-search==0.6.2
 yt-dlp
 
 # ── Voice Chat Streaming ─────────────────
-py-tgcalls==2.3.3
-ntgcalls>=2.2.4,<3.0.0
+py-tgcalls==3.0.0
+ntgcalls
 
 # ── Telegram Client ──────────────────────
 # Bot API 10.3
