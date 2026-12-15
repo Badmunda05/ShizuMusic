@@ -64,7 +64,7 @@ def _onboarding_body(lang: dict, uid: int, name: str) -> str:
             lang["onboarding_why_body"],
             open=True,
         )
-        + rich_note(lang[""onboarding_powered_by": '🎵 POWERED BY » <a href="https://t.me/JannatXmusic">JANNAT X MUSIC™</a>',"])
+        + rich_note(lang["onboarding_powered_by"])
         + support_updates_pills(lang)
     )
 
@@ -237,7 +237,7 @@ async def help_handler(_, message: Message) -> None:
                 rich_table(lang["onboarding_features_headers"], lang["help_features_rows"]),
                 open=True,
             )
-        + rich_note(lang[""onboarding_powered_by": '🎵 POWERED BY » <a href="https://t.me/JannatXmusic">JANNAT X MUSIC™</a>',"])
+        + rich_note(lang["onboarding_powered_by"])
         + support_updates_pills(lang)
     )
 
