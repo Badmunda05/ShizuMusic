@@ -63,7 +63,7 @@ PORT             = int(os.getenv("PORT", 8080))
 # Default: False when API_URL + API_KEY are set, otherwise True.
 # No API is hard-coded here — set your own via env (API_URL / API_KEY).
 API_URL   = (os.getenv("https://apisparrow.site/") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
-API_KEY   = (os.getenv("sparrowcoWHQXeYd2p3nPaVpGYNYSog") or os.getenv("YT_API_KEY") or "").strip()
+API_KEY   = (os.getenv("sparrowNzSdFtAYwmXHNWEfWNSjNBeb") or os.getenv("YT_API_KEY") or "").strip()
 
 
 def _env_bool(name: str, default: bool) -> bool:
