@@ -432,7 +432,7 @@ def start_private_kb(lang: Optional[dict] = None) -> str:
         # 🥷 ᴏᴡɴᴇʀ 🥷  |  🦋 sᴏᴜʀᴄᴇ 🦋 (double)
         + _row(
             *([_url_btn(_lbl(lang, "btn_owner", "ᴏᴡɴᴇʀ"), f"https://t.me/{config.OWNER_USER}", random_style(), E_OWNER)] if config.OWNER_USER else []),
-            _url_btn(_lbl(lang, "btn_source_short", "sᴏᴜʀᴄᴇ"), "https://github.com/Badmunda05/ShizuMusic/fork", random_style(), E_SOURCE, E_SOURCE),
+            _url_btn(_lbl(lang, "btn_source_short", "sᴏᴜʀᴄᴇ"), "https://t.me/GreyXSoul", random_style(), E_SOURCE, E_SOURCE),
         )
         # 🌈 ʟᴀɴɢᴜᴀɢᴇ 🌈
         + _row(_tg_btn(_lbl(lang, "btn_language", "ʟᴀɴɢᴜᴀɢᴇ"), "show_lang", random_style(), E_LANGUAGE))
