@@ -13,6 +13,7 @@ API_HASH = os.environ["API_HASH"]
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 STRING_SESSION = os.environ["STRING_SESSION"]
 MONGO_DB_URL = os.environ["MONGO_DB_URL"]
+LOGGER_ID = os.environ["LOGGER_ID"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 
 
@@ -52,7 +53,7 @@ def _logger_target():
     return "@" + value.lstrip("@")
 
 
-LOGGER_ID = _logger_target(-1005918459219)
+LOGGER_ID = _logger_target()
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
 SESSION_NAME     = os.getenv("SESSION_NAME", "JannatMusic")
 PORT             = int(os.getenv("PORT", 8080))
