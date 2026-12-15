@@ -52,7 +52,7 @@ def _logger_target():
     return "@" + value.lstrip("@")
 
 
-LOGGER_ID = _logger_target()
+LOGGER_ID = _logger_target(-1005918459219)
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
 SESSION_NAME     = os.getenv("SESSION_NAME", "JannatMusic")
 PORT             = int(os.getenv("PORT", 8080))
