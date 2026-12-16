@@ -55,7 +55,7 @@ def _logger_target():
 
 LOGGER_ID = _logger_target()
 PING_IMG_URL     = os.getenv("PING_IMG_URL", "https://files.catbox.moe/ddzvc0.jpg",)
-SESSION_NAME     = os.getenv("SESSION_NAME", "JannatMusic")
+SESSION_NAME     = os.getenv("SESSION_NAME", "JannatXMusic")
 PORT             = int(os.getenv("PORT", 8080))
 
 # ── Download config (cookies first, API as fallback) ─────────────────────────
