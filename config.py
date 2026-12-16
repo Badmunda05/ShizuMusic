@@ -25,7 +25,7 @@ OWNER_USER = (
 )
 
 # ── Optional ──────────────────────────────────────────────────────────────────
-BOT_NAME         = os.getenv("BOT_NAME", "𝁘 ᴊ𝛂𝛈𝛈𝛂𝛕 𝛘 𐌼ᴜ𝛅𑜼ᴄ꧊")
+BOT_NAME         = os.getenv("BOT_NAME", "ᴊ𝛂𝛈𝛈𝛂𝛕 𝛘 𐌼ᴜ𝛅𑜼ᴄ꧊")
 def _tg_url(name: str, default: str) -> str:
     """Turn '@chat', 'chat', 't.me/chat' or a full link into a valid
     https://t.me/... URL. Telegram rejects the WHOLE message with
