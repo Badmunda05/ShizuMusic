@@ -109,7 +109,7 @@ START_PHOTOS = [
 PREMIUM_EMOJI = _env_bool("PREMIUM_EMOJI", True)
 
 # ── Limits ────────────────────────────────────────────────────────────────────
-MAX_DURATION_SECONDS = 9000   # 150 minutes
+MAX_DURATION_SECONDS = 7200   # 120 minutes
 QUEUE_LIMIT          = 20
 COOLDOWN             = 10     # seconds between /play per chat
 
