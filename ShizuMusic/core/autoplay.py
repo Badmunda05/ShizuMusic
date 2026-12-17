@@ -1,20 +1,17 @@
-# ═══════════════════════════════════════════════════════════════
-#                     🎵 SHIZUMUSIC
-#
-#                   © 2026 BAD MUNDA
-#
-#                Developed with ❤️ by Bad Munda
-#
-#             Do not remove or alter the original credits.
-#
-#           Copyright © 2026 Bad Munda. All rights reserved.
-#
-#              
-# ═══════════════════════════════════════════════════════════════
+"""
+SHIZUMUSIC
+
+(c) 2026 BAD MUNDA
+
+Developed with love by Bad Munda
+
+Do not remove or alter the original credits.
+
+Copyright (c) 2026 Bad Munda. All rights reserved.
+"""
 
 import asyncio
 import logging
-import uuid
 import aiohttp
 import re
 from collections import deque
@@ -36,28 +33,22 @@ from ShizuMusic.utils.youtube import extract_video_id
 logger = logging.getLogger(__name__)
 AUTOPLAY_TAG = "🔁 AutoPlay"
 
-# ==========================================
-# CONFIGURATION
-# ==========================================
 AUTOPLAY_BUFFER_SIZE = 5
 HISTORY_SIZE = 80             
 FETCH_TIMEOUT = 35  
+API_REQUEST_TIMEOUT = 20
+API_MAX_RETRIES = 3
+API_RETRY_DELAY = 1
+API_RETRYABLE = (408, 425, 429, 500, 502, 503, 504)
 
-# ==========================================
-# STATE 
-# ==========================================
 _enabled: Dict[int, bool] = {}           
 _buffer: Dict[int, List[dict]] = {}      
 _history: Dict[int, deque] = {}          
 _tasks: Dict[int, "asyncio.Task"] = {}  
 _locks: Dict[int, asyncio.Lock] = {}   
-_sessions = {}
 _seeds = {}
 _YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
-# ==========================================
-# ON / OFF + LANG / MOOD 
-# ==========================================
 def is_autoplay(chat_id: int) -> bool:
     mode = _enabled.get(chat_id)
     if mode is not None:
@@ -86,7 +77,6 @@ def set_autoplay_mood(chat_id: int, mood: str) -> None:
 
 
 def start_autoplay(chat_id: int) -> None:
-    """Turn AutoPlay ON for this chat."""
     _enabled[chat_id] = True
     _db_set_enabled(chat_id, True)
     current = get_queue(chat_id)
@@ -95,14 +85,12 @@ def start_autoplay(chat_id: int) -> None:
 
 
 def stop_autoplay(chat_id: int) -> None:
-    """Turn AutoPlay OFF for this chat — only /autoplay off (or the toggle) calls this."""
     _enabled[chat_id] = False
     _db_set_enabled(chat_id, False)
     reset_autoplay_state(chat_id)
 
 
 def reset_autoplay_state(chat_id: int) -> None:
-    _sessions.pop(chat_id, None)
     _seeds.pop(chat_id, None)
     _buffer.pop(chat_id, None)
     task = _tasks.pop(chat_id, None)
@@ -120,7 +108,6 @@ def toggle_autoplay(chat_id: int) -> bool:
 
 
 def _seed_id(track: Optional[dict]) -> Optional[str]:
-    """YouTube id of a queue item (None if it can't be determined)."""
     if not track:
         return None
     vid = track.get("vidid")
@@ -165,7 +152,6 @@ def _candidate(vid, title, duration, channel="") -> Optional[dict]:
 
 
 def remember(chat_id: int, track: Optional[dict]):
-    """Remember a played song so autoplay never repeats it."""
     if not track:
         return
     vid = _seed_id(track)
@@ -177,81 +163,103 @@ def remember(chat_id: int, track: Optional[dict]):
 
 
 def _is_dup(chat_id: int, vid: str, title: str) -> bool:
-    # Playback safety only; recommendation filtering belongs to the API.
     return any(h["vidid"] == vid for h in _history.get(chat_id, ())) or any(
         _seed_id(t) == vid for t in get_queue(chat_id) or []
     )
 
 
 async def fetch_candidates(chat_id: int, seed: dict) -> List[dict]:
-    """Fetch suggestions exclusively from Shizu API's per-chat session."""
-    if not config.API_URL or not config.API_KEY:
-        logger.error("[AutoPlay] API_URL or API_KEY missing")
+    base = config.AUTOPLAY_API_URL
+    key = config.AUTOPLAY_API_KEY
+    if not base or not key:
+        logger.error("[AutoPlay] AUTOPLAY_API_KEY is empty, get it from https://dash.shrutibots.in")
         return []
     vid = _seed_id(seed)
     if not vid:
         return []
-    session_id = _sessions.setdefault(chat_id, uuid.uuid4().hex)
-    base = config.API_URL.rstrip("/")
-    endpoint = base + ("/autoplay/next" if base.endswith("/api") else "/api/autoplay/next")
-    params = {"session": session_id, "videoId": vid,
-              "lang": get_autoplay_lang(chat_id), "mood": get_autoplay_mood(chat_id),
-              "title": seed.get("title") or "",
-              "exclude": ",".join(dict.fromkeys([h["vidid"] for h in _history.get(chat_id, ()) if h["vidid"]] + [v for t in get_queue(chat_id) or [] if (v := _seed_id(t))] + [b["id"] for b in _buffer.get(chat_id, [])]))}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as client:
-        for attempt in range(4):
-            async with client.get(endpoint, params=params, headers={"x-api-key": config.API_KEY}) as response:
-                if response.status != 200:
-                    logger.warning("[AutoPlay] API HTTP %s: %s", response.status, (await response.text())[:200])
-                    return []
-                data = await response.json()
-            if not data.get("success"):
-                logger.warning("[AutoPlay] API returned no suggestion")
-                return []
-            track = data.get("track") or {}
-            cid = track.get("videoId")
-            title = track.get("title") or ""
-            sec = _to_seconds(track.get("durationSec") or track.get("duration"))
-            # API advances its own seed; don't reset it on rejected suggestions.
-            params.pop("videoId", None)
-            params.pop("title", None)
-            if not isinstance(cid, str) or not _YT_ID.fullmatch(cid) or not title:
-                continue
-            if cid == vid or _is_dup(chat_id, cid, title) or any(b["id"] == cid for b in _buffer.get(chat_id, [])):
-                continue
-            if sec and (sec > config.MAX_DURATION_SECONDS):
-                continue
-            logger.info("[AutoPlay] API next: %s (server buffer=%s)", cid, data.get("buffered"))
-            return [_candidate(cid, title, sec, track.get("artist") or "")]
-    return []
+    if base.endswith("/api"):
+        base = base[: -len("/api")]
+    params = {"video_id": vid, "api_key": key}
+    seed_id = _seeds.get(chat_id)
+    if seed_id and seed_id != vid:
+        params["seed_id"] = seed_id
+    data = None
+    timeout = aiohttp.ClientTimeout(total=API_REQUEST_TIMEOUT)
+    async with aiohttp.ClientSession(timeout=timeout) as client:
+        for attempt in range(1, API_MAX_RETRIES + 1):
+            try:
+                async with client.get(f"{base}/autoplay", params=params) as response:
+                    if response.status == 200:
+                        data = await response.json()
+                        break
+                    body = (await response.text())[:200]
+                    logger.warning("[AutoPlay] API HTTP %s: %s", response.status, body)
+                    if response.status not in API_RETRYABLE:
+                        return []
+            except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as e:
+                logger.warning("[AutoPlay] API request failed: %s", e)
+            if attempt < API_MAX_RETRIES:
+                await asyncio.sleep(API_RETRY_DELAY)
+    if not isinstance(data, dict):
+        return []
+    tracks = data.get("tracks") or []
+    taken = {b["id"] for b in _buffer.get(chat_id, [])}
+    found = []
+    for track in tracks:
+        if not isinstance(track, dict):
+            continue
+        cid = track.get("video_id")
+        title = track.get("title") or ""
+        if not isinstance(cid, str) or not _YT_ID.fullmatch(cid) or not title:
+            continue
+        if cid == vid or cid in taken or _is_dup(chat_id, cid, title):
+            continue
+        sec = _to_seconds(track.get("duration"))
+        if sec and sec > config.MAX_DURATION_SECONDS:
+            continue
+        taken.add(cid)
+        found.append(_candidate(cid, title, sec, track.get("channel") or track.get("artist") or ""))
+    logger.info("[AutoPlay] API returned %s tracks, %s usable", len(tracks), len(found))
+    return found
 
 
-# ==========================================
-# BUFFER + BACKGROUND PREFETCH
-# ==========================================
 async def _fill_buffer(chat_id: int, seed: dict):
-    """Keep AUTOPLAY_BUFFER_SIZE related songs ready, warming each one at once."""
     from ShizuMusic.utils.youtube import schedule_queue_download
+    source = seed
+    misses = 0
     for _ in range(AUTOPLAY_BUFFER_SIZE * 2):
-        if len(_buffer.get(chat_id, [])) >= AUTOPLAY_BUFFER_SIZE:
+        buf = _buffer.setdefault(chat_id, [])
+        if len(buf) >= AUTOPLAY_BUFFER_SIZE:
             return
         try:
-            cands = await fetch_candidates(chat_id, seed)
+            cands = await fetch_candidates(chat_id, source)
         except Exception as e:
             logger.warning(f"[AutoPlay] fetch failed: {e}")
+            misses += 1
+            if misses >= 3:
+                return
             await asyncio.sleep(1)
             continue
         if not is_autoplay(chat_id):
             return
-        if not cands:
-            await asyncio.sleep(1)
-            continue
-        buf = _buffer.setdefault(chat_id, [])
+        added = 0
         for c in cands:
+            if len(buf) >= AUTOPLAY_BUFFER_SIZE:
+                break
             if any(b["id"] == c["id"] for b in buf):
                 continue
             buf.append(c)
+            added += 1
             schedule_queue_download({"url": c["id"]})
+        if added:
+            misses = 0
+        else:
+            misses += 1
+            if misses >= 2:
+                return
+            await asyncio.sleep(1)
+        if buf:
+            source = {"vidid": buf[-1]["id"], "title": buf[-1]["title"]}
 
 
 def _start_fill(chat_id: int, seed: dict) -> "asyncio.Task":
@@ -270,7 +278,6 @@ def _start_fill(chat_id: int, seed: dict) -> "asyncio.Task":
 
 
 def schedule_prefetch(chat_id: int, track: Optional[dict]):
-    """Call whenever a new song STARTS playing. Non-blocking, never raises."""
     try:
         if not track or not is_autoplay(chat_id):
             return
@@ -298,14 +305,7 @@ def _pop_valid(chat_id: int) -> Optional[dict]:
     return None
 
 
-# ==========================================
-# MAIN ENTRY
-# ==========================================
 async def autoplay_next(chat_id: int, last_track: Optional[dict]) -> bool:
-    """
-    Call when the queue is empty (song ended / last song skipped).
-    Puts one related song in the queue and returns True, else returns False.
-    """
     try:
         if not last_track or not is_autoplay(chat_id):
             return False
@@ -321,7 +321,7 @@ async def autoplay_next(chat_id: int, last_track: Optional[dict]) -> bool:
                     await asyncio.sleep(0.2)
                 item = _pop_valid(chat_id)
             if get_queue(chat_id):
-                return True  # manual request arrived while waiting
+                return True
             if not item or not is_autoplay(chat_id):
                 return False
             add_to_queue(chat_id, {
@@ -335,7 +335,7 @@ async def autoplay_next(chat_id: int, last_track: Optional[dict]) -> bool:
                 "vidid": item["id"],
             })
             remember(chat_id, {"vidid": item["id"], "title": item["title"]})
-            _start_fill(chat_id, last_track)  # top the buffer back up
+            _start_fill(chat_id, last_track)
             return True
     except Exception as e:
         logger.warning(f"[AutoPlay] autoplay_next failed: {e}")
