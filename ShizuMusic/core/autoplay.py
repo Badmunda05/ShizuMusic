@@ -185,8 +185,8 @@ def _is_dup(chat_id: int, vid: str, title: str) -> bool:
 
 async def fetch_candidates(chat_id: int, seed: dict) -> List[dict]:
     """Fetch suggestions exclusively from Shizu API's per-chat session."""
-    if not config.AUTOPLAY_API_URL or not config.AUTOPLAY_API_KEY:
-    logger.error("[AutoPlay] AUTOPLAY_API_URL or AUTOPLAY_API_KEY missing")
+        if not config.AUTOPLAY_API_URL or not config.AUTOPLAY_API_KEY:
+        logger.error("[AutoPlay] AUTOPLAY_API_URL or AUTOPLAY_API_KEY missing")
         return []
     vid = _seed_id(seed)
     if not vid:
@@ -200,7 +200,11 @@ async def fetch_candidates(chat_id: int, seed: dict) -> List[dict]:
               "exclude": ",".join(dict.fromkeys([h["vidid"] for h in _history.get(chat_id, ()) if h["vidid"]] + [v for t in get_queue(chat_id) or [] if (v := _seed_id(t))] + [b["id"] for b in _buffer.get(chat_id, [])]))}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as client:
         for attempt in range(4):
-            async with client.get(endpoint, params=params, headers={"x-api-key": config.AUTOPLAY_API_KEY} as response:
+                        async with client.get(
+                endpoint,
+                params=params,
+                headers={"x-api-key": config.AUTOPLAY_API_KEY},
+            ) as response:
                 if response.status != 200:
                     logger.warning("[AutoPlay] API HTTP %s: %s", response.status, (await response.text())[:200])
                     return []
