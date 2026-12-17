@@ -63,8 +63,8 @@ PORT             = int(os.getenv("PORT", 8080))
 # USE_COOKIES=False : download API first, plain yt-dlp only if the API fails
 # Default: False when API_URL + API_KEY are set, otherwise True.
 # No API is hard-coded here — set your own via env (API_URL / API_KEY).
-API_URL   = (os.getenv("https://api.riteshyt.in") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
-API_KEY   = (os.getenv("riteshfree906877c2031fb259e9ed6e3e") or os.getenv("YT_API_KEY") or "").strip()
+API_URL   = (os.getenv("API_URL") or os.getenv("YT_API_URL") or "").strip().rstrip("/")
+API_KEY   = (os.getenv("API_Key") or os.getenv("YT_API_KEY") or "").strip()
 # Autoplay API
 AUTOPLAY_API_URL = os.getenv("AUTOPLAY_API_URL", "")
 AUTOPLAY_API_KEY = os.getenv("AUTOPLAY_API_KEY", "")
