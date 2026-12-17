@@ -183,50 +183,85 @@ def _is_dup(chat_id: int, vid: str, title: str) -> bool:
     )
 
 
+
 async def fetch_candidates(chat_id: int, seed: dict) -> List[dict]:
     """Fetch suggestions exclusively from Shizu API's per-chat session."""
-        if not config.AUTOPLAY_API_URL or not config.AUTOPLAY_API_KEY:
+    if not config.AUTOPLAY_API_URL or not config.AUTOPLAY_API_KEY:
         logger.error("[AutoPlay] AUTOPLAY_API_URL or AUTOPLAY_API_KEY missing")
         return []
+
     vid = _seed_id(seed)
     if not vid:
         return []
+
     session_id = _sessions.setdefault(chat_id, uuid.uuid4().hex)
     base = config.AUTOPLAY_API_URL.rstrip("/")
     endpoint = base + ("/autoplay/next" if base.endswith("/api") else "/api/autoplay/next")
-    params = {"session": session_id, "videoId": vid,
-              "lang": get_autoplay_lang(chat_id), "mood": get_autoplay_mood(chat_id),
-              "title": seed.get("title") or "",
-              "exclude": ",".join(dict.fromkeys([h["vidid"] for h in _history.get(chat_id, ()) if h["vidid"]] + [v for t in get_queue(chat_id) or [] if (v := _seed_id(t))] + [b["id"] for b in _buffer.get(chat_id, [])]))}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as client:
+
+    params = {
+        "session": session_id,
+        "videoId": vid,
+        "lang": get_autoplay_lang(chat_id),
+        "mood": get_autoplay_mood(chat_id),
+        "title": seed.get("title") or "",
+        "exclude": ",".join(dict.fromkeys(
+            [h["vidid"] for h in _history.get(chat_id, ()) if h["vidid"]]
+            + [v for t in get_queue(chat_id) or [] if (v := _seed_id(t))]
+            + [b["id"] for b in _buffer.get(chat_id, [])]
+        ))
+    }
+
+    async with aiohttp.ClientSession(
+        timeout=aiohttp.ClientTimeout(total=30)
+    ) as client:
         for attempt in range(4):
-                        async with client.get(
+            async with client.get(
                 endpoint,
                 params=params,
                 headers={"x-api-key": config.AUTOPLAY_API_KEY},
             ) as response:
                 if response.status != 200:
-                    logger.warning("[AutoPlay] API HTTP %s: %s", response.status, (await response.text())[:200])
+                    logger.warning(
+                        "[AutoPlay] API HTTP %s: %s",
+                        response.status,
+                        (await response.text())[:200]
+                    )
                     return []
+
                 data = await response.json()
+
             if not data.get("success"):
                 logger.warning("[AutoPlay] API returned no suggestion")
                 return []
+
             track = data.get("track") or {}
             cid = track.get("videoId")
             title = track.get("title") or ""
-            sec = _to_seconds(track.get("durationSec") or track.get("duration"))
-            # API advances its own seed; don't reset it on rejected suggestions.
+            sec = _to_seconds(
+                track.get("durationSec") or track.get("duration")
+            )
+
             params.pop("videoId", None)
             params.pop("title", None)
+
             if not isinstance(cid, str) or not _YT_ID.fullmatch(cid) or not title:
                 continue
-            if cid == vid or _is_dup(chat_id, cid, title) or any(b["id"] == cid for b in _buffer.get(chat_id, [])):
+
+            if cid == vid or _is_dup(chat_id, cid, title) or any(
+                b["id"] == cid for b in _buffer.get(chat_id, [])
+            ):
                 continue
-            if sec and (sec > config.MAX_DURATION_SECONDS):
+
+            if sec and sec > config.MAX_DURATION_SECONDS:
                 continue
-            logger.info("[AutoPlay] API next: %s (server buffer=%s)", cid, data.get("buffered"))
+
+            logger.info(
+                "[AutoPlay] API next: %s (server buffer=%s)",
+                cid,
+                data.get("buffered")
+            )
             return [_candidate(cid, title, sec, track.get("artist") or "")]
+
     return []
 
 
