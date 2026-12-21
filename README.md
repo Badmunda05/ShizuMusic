@@ -54,6 +54,10 @@ Edit your own local copy of `config.example`. The native launcher reads `.env` a
 | USE_COOKIES | Set to true to use a local cookies/youtube.txt file |
 | PORT | HTTP liveness endpoint, default 10000 |
 
+## Moving from the Python branch
+
+Stop the previous bot and back up the database first. To copy existing MongoDB settings on first startup, set `IMPORT_PYTHON_STATE=true` and supply the same `MONGO_DB_URL`. This reads supported playlists, language, channels, block lists, effects, thumbnails, autoplay, logger, play counts and served chats into a new document. The import skips an existing native snapshot and never writes to Python collections. Invalid tracks abort the import. The native snapshot must fit in one MongoDB document (under 16 MiB). Leave the option disabled for a fresh deployment.
+
 ## First voice chat
 
 Add the bot and assistant to a test group. Grant the bot the permissions it needs to check membership and invite the assistant. Start a voice chat and allow the assistant to speak. To let the assistant create calls, grant it Manage Video Chats.
@@ -85,6 +89,6 @@ ctest --test-dir build -V
 
 The offline build exercises command handling with a simulated Telegram transport and tests NTgCalls creation and teardown with the native library. Run the normal build afterwards to produce the bot. Live voice, hosting and provider behavior require separate testing.
 
-English, Hindi and Punjabi catalogues are included. The native bot uses Bot API messages and inline controls. Nextgram-specific layouts, background prefetch, automatic migration of Python MongoDB collections and provider-specific Python deployment files are outside this port. Active queues are in memory.
+English, Hindi and Punjabi catalogues are included. The native bot uses Bot API messages and inline controls. The bot prefetches one upcoming track at a time. Nextgram-specific layouts and provider-specific Python deployment files are outside this port. Active queues are in memory.
 
 See [LICENSE](LICENSE) and [source credits](NOTICE.md).

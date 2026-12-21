@@ -30,7 +30,7 @@ struct Engine final : cppgram::GroupCallVoiceEngine {
   void replace(const Source& next) {
     auto audio = build_ffmpeg_cmd(next.path, next.offset);
     auto filter = "bass=g=" + std::to_string(next.bass) +
-                  ",atempo=" + std::to_string(next.speed);
+                  "," + tempo(next.speed);
     audio.insert(audio.find(" -f s16le"), " -vn -af " + shell_quote(filter));
     string video;
     if (next.video)
@@ -68,12 +68,35 @@ struct Engine final : cppgram::GroupCallVoiceEngine {
     }
   }
 };
+// The convenience GroupCallSession always requests an audio-only join.
+// Use the same CppGram lifecycle with an explicit camera flag for video.
 struct Room {
   Engine engine;
-  cppgram::GroupCallSession session;
-  Room(cppgram::Client& client, cppgram::GroupCallRef call, MediaEngine& media,
-       Id id)
-      : engine(media, id), session(client, call, engine) {}
+  cppgram::Client& client;
+  cppgram::GroupCallRef call;
+  bool joined = false;
+  Room(cppgram::Client& c, cppgram::GroupCallRef ref, MediaEngine& media, Id id)
+      : engine(media, id), client(c), call(ref) {}
+  void join(const Source& source) {
+    engine.source = source;
+    cppgram::GroupCallJoinRequest request;
+    request.join_as = client.resolve("me");
+    request.video_stopped = !source.video;
+    request.params_json = engine.join_payload();
+    request.source = engine.audio_source();
+    auto remote = client.join_group_call(call, request);
+    joined = true;
+    engine.apply_connection(remote.params_json);
+  }
+  ~Room() {
+    engine.stop();
+    if (joined) {
+      try {
+        client.leave_group_call(call, engine.audio_source());
+      } catch (...) {
+      }
+    }
+  }
 };
 cppgram::ClientOptions opts() {
   cppgram::ClientOptions o;
@@ -146,7 +169,15 @@ class Calls final : public Voice {
   void play(Id id, const Source& source, const string& username,
             const string& invite) override {
     if (auto it = rooms.find(id); it != rooms.end()) {
-      it->second->engine.replace(source);
+      if (it->second->engine.source.video == source.video) {
+        it->second->engine.replace(source);
+        return;
+      }
+      auto call = it->second->call;
+      rooms.erase(it);
+      auto replacement = std::make_unique<Room>(client, call, *media, id);
+      replacement->join(source);
+      rooms.emplace(id, std::move(replacement));
       return;
     }
     if (!client.is_connected()) client.connect();
@@ -162,16 +193,11 @@ class Calls final : public Voice {
     }
     if (!call) throw std::runtime_error("no active call");
     auto room = std::make_unique<Room>(client, *call, *media, id);
-    room->engine.source = source;
-    room->session.join(client.resolve("me"), false);
+    room->join(source);
     rooms.emplace(id, std::move(room));
   }
   void stop(Id id) override {
-    auto r = rooms.extract(id);
-    if (!r.empty()) try {
-        r.mapped()->session.leave();
-      } catch (...) {
-      }
+    rooms.erase(id);
   }
   void pause(Id id, bool pause) override {
     if (pause)

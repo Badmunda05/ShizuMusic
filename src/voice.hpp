@@ -12,6 +12,12 @@ struct Source {
   double speed = 1;
   int bass = 0;
 };
+// FFmpeg accepts atempo factors from 0.5. Chain filters for the wider UI range.
+inline string tempo(double speed) {
+  if (speed < 0.5) return "atempo=0.5,atempo=" + std::to_string(speed * 2);
+  if (speed > 2) return "atempo=2,atempo=" + std::to_string(speed / 2);
+  return "atempo=" + std::to_string(speed);
+}
 struct Voice {
   virtual ~Voice() = default;
   virtual void play(Id, const Source&, const string& username,

@@ -75,6 +75,7 @@ int main() {
       app.update_panels();
       try {
         app.cleanup();
+        app.prefetch();
       } catch (const std::exception&) {
         std::cerr << "Cache cleanup failed\n";
       }

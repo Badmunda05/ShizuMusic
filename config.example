@@ -17,3 +17,4 @@ AUTOPLAY_API_URL='https://api.shrutibots.in'
 AUTOPLAY_API_KEY=''
 USE_COOKIES=false
 PORT=10000
+IMPORT_PYTHON_STATE=false

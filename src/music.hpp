@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <deque>
+#include <future>
 #include <map>
 #include <mutex>
 #include <set>
@@ -166,11 +167,52 @@ struct Music {
     std::lock_guard guard(lock);
     std::erase_if(events, [id](auto e) { return e.first == id; });
   }
+  // Keep one lookahead download in flight across all rooms. Only the main
+  // thread touches queues, and playback consumes the matching future once.
+  std::future<string> pending;
+  string pending_key;
+  steady_clock::time_point retry_after{};
+  static string cache_key(const J& t) {
+    return t.value("id", "") + (t.value("video", false) ? ".mp4" : ".mp3");
+  }
+  void prefetch() {
+    if (pending.valid()) {
+      if (pending.wait_for(0s) != std::future_status::ready) return;
+      try {
+        pending.get();
+      } catch (...) {
+        retry_after = steady_clock::now() + 60s;
+      }
+    }
+    if (steady_clock::now() < retry_after) return;
+    for (const auto& [id, r] : rooms) {
+      if (r.songs.size() < 2) continue;
+      const auto& t = r.songs[1];
+      if (t.contains("path") || !valid(t.value("id", ""))) continue;
+      auto key = cache_key(t);
+      auto path = fs::path("downloads") / key;
+      if (fs::is_regular_file(path) && fs::file_size(path) > 4096) continue;
+      pending_key = key;
+      pending = std::async(std::launch::async, [t] { return download(t); });
+      return;
+    }
+  }
+  string local_media(const J& t) {
+    if (t.contains("path")) return t.at("path");
+    if (pending.valid() && pending_key == cache_key(t)) {
+      try {
+        return pending.get();
+      } catch (...) {
+        // Retry a failed speculative request once when playback needs it.
+      }
+    }
+    return download(t);
+  }
   void play(Id id, int pos = 0) {
     auto& r = rooms.at(id);
     auto& t = r.songs.front();
     auto& s = settings(id);
-    Source src{t.contains("path") ? t.at("path").get<string>() : download(t),
+    Source src{local_media(t),
                t.value("video", false), pos};
     if (s.value("effects", true)) {
       src.bass = s.value("bass", 0);
@@ -195,6 +237,14 @@ struct Music {
       }
     }
     voice->play(id, src, name, invite);
+    if (pos == 0) {
+      db["plays"] = db.value("plays", Id{}) + 1;
+      try {
+        store.save();
+      } catch (...) {
+        std::cerr << "Could not persist playback count\n";
+      }
+    }
     r.src = src;
     r.since = steady_clock::now();
     r.paused = false;
@@ -266,7 +316,8 @@ struct Music {
     std::set<string> keep;
     for (auto& [id, r] : rooms) {
       keep.insert(r.src.path);
-      for (auto& t : r.songs) keep.insert(t.value("path", ""));
+      for (auto& t : r.songs)
+        keep.insert(t.value("path", "downloads/" + cache_key(t)));
     }
     if (!fs::is_directory("downloads")) return;
     for (auto& entry : fs::directory_iterator("downloads")) {

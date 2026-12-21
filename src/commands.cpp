@@ -1,4 +1,26 @@
 #include "music.hpp"
+
+#include <sys/sysinfo.h>
+#include <sys/utsname.h>
+
+static string system_summary() {
+  struct utsname os{};
+  struct sysinfo host{};
+  string result;
+  if (uname(&os) == 0) result = string(os.sysname) + " " + os.release;
+  result += " · CPU threads " + to_string(std::thread::hardware_concurrency());
+  if (sysinfo(&host) == 0) {
+    result += "\nRAM free / total " + to_string(host.freeram * host.mem_unit >> 20) +
+              " / " + to_string(host.totalram * host.mem_unit >> 20) + " MiB";
+    result += "\nUptime " + to_string(host.uptime / 60) + " min";
+  }
+  std::error_code ec;
+  auto space = fs::space(".", ec);
+  if (!ec) result += "\nDisk available / total " + to_string(space.available >> 20) +
+                     " / " + to_string(space.capacity >> 20) + " MiB";
+  return result;
+}
+
 void Music::handle(J m) {
   if (!m.contains("from") || !m.contains("chat") ||
       m.at("from").value("is_bot", false))
@@ -107,10 +129,18 @@ void Music::handle(J m) {
   }
   auto ref = m.value("reply_to_message", J::object());
   if (uid == owner) {
-    if (cmd == "stats")
-      return reply("Chats / users " + to_string(db["chats"].size()) +
-                   "\nStreaming " + to_string(rooms.size()) + "\nBlocked " +
-                   to_string(db["blocked"].size()));
+    if (cmd == "stats") {
+      size_t users = 0, groups = 0;
+      for (const auto& [key, value] : db["chats"].items()) {
+        if (value.value("seen", false)) key.starts_with("-") ? ++groups : ++users;
+      }
+      return reply(system_summary() + "\n" + store.statistics() +
+                   "\nChats " + to_string(groups) + " · Users " + to_string(users) +
+                   "\nStreaming " + to_string(rooms.size()) + " · Blocked " +
+                   to_string(db["blocked"].size()) + "\nPlays " +
+                   to_string(db.value("plays", Id{})) + " · Broadcasts " +
+                   to_string(db.value("broadcasts", Id{})));
+    }
     if (cmd == "blocklist")
       return reply("Blocked IDs\n" + db["blocked"].dump());
     if (cmd == "logger") {
@@ -177,6 +207,8 @@ void Music::handle(J m) {
           }
           std::this_thread::sleep_for(100ms);
         }
+      db["broadcasts"] = db.value("broadcasts", Id{}) + 1;
+      store.save();
       return reply(to_string(ok) + " delivered, " + to_string(failed) +
                    " failed.");
     }
@@ -348,7 +380,8 @@ void Music::handle(J m) {
       }
       return reply(to_string(batch.size()) + " tracks added.");
     }
-    auto t = arg.empty() ? file(false) : search(arg, cmd.starts_with("v"));
+    auto t = file(false);
+    if (t.empty() && !arg.empty()) t = search(arg, cmd.starts_with("v"));
     if (t.empty()) return reply("/play <song name or YouTube URL>");
     enqueue(id, chat, t, force);
     if (db.value("logger", false) && !env("LOGGER_ID").empty()) try {
@@ -374,18 +407,32 @@ void Music::handle(J m) {
       "seek",       "seekback", "reboot",  "autoplay", "thumbnail", "speed",
       "speedreset", "bass",     "bassoff", "effecton", "effectoff", "effects"};
   if (!controls.contains(cmd)) return;
-  if (!admin(chat, uid)) return reply(L("admin_only_title"));
-  if (cmd == "autoplay" || cmd == "thumbnail") {
+  bool preference = cmd == "autoplay" || cmd == "thumbnail";
+  if ((!preference || !arg.empty()) && !admin(chat, uid))
+    return reply(L("admin_only_title"));
+  if (preference) {
+    std::transform(arg.begin(), arg.end(), arg.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
     string k = cmd == "autoplay" ? "auto" : "thumb";
     auto [a, b] = split(arg);
     if (a == "toggle") a = opt.value(k, k == "thumb") ? "off" : "on";
-    if (a == "enable") a = "on";
-    if (a == "disable") a = "off";
-    if (a == "on" || a == "off")
+    if (a == "enable" || a == "start") a = "on";
+    if (a == "disable" || a == "stop") a = "off";
+    if (a == "language") a = "lang";
+    if (a == "on" || a == "off") {
       opt[k] = a == "on";
-    else if (cmd == "autoplay" && (a == "lang" || a == "mood") && !b.empty())
+    } else if (cmd == "autoplay" && (a == "lang" || a == "mood")) {
+      string choices = a == "lang"
+          ? "auto hindi english punjabi brazilian russian korean japanese spanish arabic turkish tamil telugu bengali marathi gujarati bhojpuri haryanvi urdu french chinese"
+          : "any romantic sad happy party chill workout bhajan retro rap acoustic funk phonk";
+      if (b.empty() || b.find(' ') != string::npos ||
+          (" " + choices + " ").find(" " + b + " ") == string::npos)
+        return reply("Choose one of " + choices);
       opt[a == "lang" ? "autolang" : "mood"] = b;
-    store.save();
+    } else if (!a.empty()) {
+      return reply("/" + cmd + " on | off");
+    }
+    if (!a.empty()) store.save();
     return reply(cmd + " " + (opt.value(k, k == "thumb") ? "on" : "off") + " " +
                  opt.value("autolang", "") + " " + opt.value("mood", ""));
   }
@@ -430,7 +477,7 @@ void Music::handle(J m) {
   }
   if (cmd == "bass" || cmd == "bassoff") {
     Id v = cmd == "bass" ? number(arg) : 0;
-    if (v < 0 || v > 20) return reply("Bass range 0–20.");
+    if ((cmd == "bass" && v < 1) || v > 20) return reply("Bass range 1–20.");
     opt["bass"] = v;
   }
   if (cmd == "effecton" || cmd == "effectoff")
