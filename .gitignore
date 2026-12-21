@@ -12,3 +12,13 @@ bot_workspace/
 
 cookies/
 downloads/
+vendor/
+build/
+data/
+*.sqlite*
+*.db*
+*.session*
+*.zip
+*.log
+*.pem
+*.key

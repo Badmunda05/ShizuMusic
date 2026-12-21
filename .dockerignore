@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!build.sh
+!CMakeLists.txt
+!src/
+!native/
+!lang/
+!tests/
+!LICENSE
+!NOTICE.md

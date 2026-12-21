@@ -1,0 +1,16 @@
+services:
+  music:
+    build:
+      context: .
+      secrets: [cppgram]
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - state:/app/data
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+secrets:
+  cppgram:
+    file: ${CPPGRAM_ZIP:-../cppgram-2.0.0-source.zip}
+volumes:
+  state:

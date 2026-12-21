@@ -1,0 +1,19 @@
+# Copy to .env locally. Single-quote values that contain shell punctuation.
+BOT_TOKEN=''
+OWNER_ID=''
+API_ID=''
+API_HASH=''
+# Use one existing assistant session, in CppGram format.
+STRING_SESSION=''
+CPPGRAM_SESSION=''
+BOT_NAME='Shizu Music'
+SUPPORT_GROUP='PBXCHATS'
+UPDATES_CHANNEL='PBX_UPDATE'
+LOGGER_ID=''
+MONGO_DB_URL=''
+API_URL='https://api.shizu.live'
+API_KEY=''
+AUTOPLAY_API_URL='https://api.shrutibots.in'
+AUTOPLAY_API_KEY=''
+USE_COOKIES=false
+PORT=10000
