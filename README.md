@@ -57,6 +57,11 @@ Edit your own local copy of `config.example`. The native launcher reads `.env` a
 | CUSTOM_EMOJI | Set to false to disable custom emoji in rich messages |
 | OWNER_USER | Optional public owner username for the private start menu |
 | PORT | HTTP liveness endpoint, default 10000 |
+| RENDER_BASE_URL | Optional HTTPS origin of this service, entered manually |
+
+## Render health checks
+
+After deploying the updated executable, set `RENDER_BASE_URL` under Environment to the public address of your own service, e.g. `https://your-service.onrender.com`. Save and restart. Leave the variable unset locally. The bot uses the existing HTTP listener on PORT and sends a GET to its root every 300 seconds with a 10-second timeout. Failures are logged without the URL and do not stop polling. This timer cannot wake a sleeping instance or guarantee uptime. The Docker build still requires the private CppGram source archive.
 
 ## Moving from the Python branch
 

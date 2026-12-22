@@ -1,3 +1,4 @@
+#include "keep_alive.hpp"
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -33,7 +34,7 @@ void health(std::stop_token token, int port) {
     pollfd q{sock, POLLIN, 0};
     if (poll(&q, 1, 500) > 0 && recv(sock, buf, sizeof buf, 0) > 0) {
       string response =
-          "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nOK";
+          "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 14\r\n\r\nBot is running";
       send(sock, response.data(), response.size(), MSG_NOSIGNAL);
     }
     close(sock);
@@ -46,6 +47,7 @@ int main() {
     std::signal(SIGTERM, quit);
     std::signal(SIGINT, quit);
     if (curl_global_init(CURL_GLOBAL_DEFAULT)) return 1;
+    auto base_url = render_host::base_url();
     cppgram::botapi105::ClientConfig opt;
     opt.token = env("BOT_TOKEN");
     Api api(opt, std::make_shared<shizu::TelegramHttp>());
@@ -57,6 +59,7 @@ int main() {
          {"STRING_SESSION", "BOT_TOKEN", "API_HASH", "MONGO_DB_URL"})
       unsetenv(key);
     std::jthread server(health, stoi(env("PORT", "10000")));
+    auto heartbeat = render_host::start(base_url);
     try {
       J commands = J::array();
       for (string c :
