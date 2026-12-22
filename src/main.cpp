@@ -7,6 +7,8 @@
 #include <csignal>
 
 #include "music.hpp"
+#include "polling.hpp"
+#include "telegram_http.hpp"
 static volatile sig_atomic_t done = 0;
 void quit(int) { done = 1; }
 void health(std::stop_token token, int port) {
@@ -46,12 +48,13 @@ int main() {
     if (curl_global_init(CURL_GLOBAL_DEFAULT)) return 1;
     cppgram::botapi105::ClientConfig opt;
     opt.token = env("BOT_TOKEN");
-    Api api(opt);
+    Api api(opt, std::make_shared<shizu::TelegramHttp>());
     auto me = api.call("getMe", J::object(), {});
     Store db("data/state.json");
     Music app(api, db, number(env("OWNER_ID")), me.at("username"),
               connect_voice());
-    for (const char* key : {"STRING_SESSION", "BOT_TOKEN", "API_HASH", "MONGO_DB_URL"})
+    for (const char* key :
+         {"STRING_SESSION", "BOT_TOKEN", "API_HASH", "MONGO_DB_URL"})
       unsetenv(key);
     std::jthread server(health, stoi(env("PORT", "10000")));
     try {
@@ -68,10 +71,28 @@ int main() {
     } catch (...) {
       std::cerr << "Command menu unavailable\n";
     }
-    std::cout << "ShizuMusic running as @" << app.username << std::endl;
+    std::cout << "ShizuMusic [cleanup v8] running as @" << app.username << std::endl;
     Id offset = 0;
+    int failures = 0;
+    bool fatal = false;
+    auto retry = [&](PollRetry action, int code = 0) {
+      std::cerr << "getUpdates";
+      if (code) std::cerr << " API " << code;
+      std::cerr << " — " << action.reason;
+      if (action.fatal) {
+        std::cerr << "\n";
+        fatal = true;
+        done = 1;
+        return;
+      }
+      std::cerr << ". Retry in " << action.seconds << "s\n";
+      for (int left = action.seconds; left > 0 && !done; --left)
+        std::this_thread::sleep_for(1s);
+    };
     while (!done) {
+      app.retry_deletes();
       app.drain();
+      app.monitor();
       app.update_panels();
       try {
         app.cleanup();
@@ -84,11 +105,31 @@ int main() {
         batch = app.call(
             "getUpdates",
             {{"offset", offset},
-             {"timeout", 2},
+             {"timeout", app.rooms.empty() ? 2 : 1},
              {"allowed_updates", J::array({"message", "callback_query"})}});
-      } catch (...) {
-        std::cerr << "Polling failed. Check token, webhook and network.\n";
-        std::this_thread::sleep_for(3s);
+        if (failures)
+          std::cerr << "getUpdates recovered after " << failures
+                    << " failed attempt(s)\n";
+        failures = 0;
+      } catch (const cppgram::botapi105::ApiError& e) {
+        retry(poll_retry(++failures, &e), e.code());
+        continue;
+      } catch (const cppgram::botapi105::TransportError& e) {
+        auto action = poll_retry(++failures);
+        // The bundled curl transport reports fixed error strings without
+        // request URLs.
+        std::string reason = e.what();
+        if (reason.starts_with("request failed: ") ||
+            reason.starts_with(
+                "the Bot API returned a non-JSON response, HTTP ") ||
+            reason == "response exceeds the configured size limit")
+          action.reason = reason;
+        retry(action);
+        continue;
+      } catch (const std::exception&) {
+        auto action = poll_retry(++failures);
+        action.reason = "unexpected API response";
+        retry(action);
         continue;
       }
       for (auto& u : batch) {
@@ -97,8 +138,13 @@ int main() {
         try {
           if (u.contains("callback_query")) {
             auto& cb = u.at("callback_query");
-            app.call("answerCallbackQuery",
-                     {{"callback_query_id", cb.at("id")}});
+            try {
+              app.call("answerCallbackQuery",
+                       {{"callback_query_id", cb.at("id")}});
+            } catch (const cppgram::botapi105::ApiError& e) {
+              if (e.code() != 400) throw;
+              std::cerr << "Callback acknowledgement expired\n";
+            }
             m = cb.at("message");
             m["from"] = cb.at("from");
             m["text"] = "/" + cb.value("data", "");
@@ -108,18 +154,16 @@ int main() {
           else
             continue;
           app.handle(m);
-        } catch (...) {
+        } catch (const std::exception& e) {
           try {
-            app.send(m.at("chat").at("id"),
-                     "Request failed. Check /help, assistant membership, voice "
-                     "chat permissions and media availability.");
+            app.report_failure(m.at("chat").at("id"), e);
           } catch (...) {
           }
         }
       }
     }
     for (auto& [id, r] : app.rooms) app.voice->stop(id);
-    return 0;
+    return fatal ? 1 : 0;
   } catch (...) {
     std::cerr << "Startup failed. Check API_ID, API_HASH, BOT_TOKEN, OWNER_ID, "
                  "language files, storage and private CPPGRAM_SESSION.\n";

@@ -41,6 +41,32 @@ void Music::handle(J m) {
       (db["blocked"].contains(who) || db["blocked"].contains(where) ||
        db["banned"].contains(where)))
     return;
+  static const std::set<string> channelCommands = {
+      "cplay",     "cvplay",     "cplayforce", "cvplayforce", "cpplay",
+      "cpause",    "cresume",    "cskip",      "cstop",       "cend",
+      "cclear",    "cseek",      "cseekback",  "cspeed",      "cspeedreset",
+      "cbass",     "cbassoff",   "ceffecton",  "ceffectoff",  "ceffects",
+      "cautoplay", "cthumbnail", "cqueue"};
+  static const std::set<string> controls = {
+      "pause",      "resume",   "skip",    "stop",     "end",       "clear",
+      "seek",       "seekback", "reboot",  "autoplay", "thumbnail", "speed",
+      "speedreset", "bass",     "bassoff", "effecton", "effectoff", "effects"};
+  const bool clicked = m.value("panel_action", false);
+  static const std::set<string> general = {
+      "start",      "help",          "repo",       "id",
+      "ping",       "language",      "setlang",    "lang",
+      "tm",         "tgm",           "addchannel", "setchannel",
+      "delchannel", "removechannel", "pcreate",    "padd",
+      "premove",    "pview",         "pdelete",    "pplay"};
+  static const std::set<string> owner_only = {
+      "stats",    "blocklist", "logger", "gblock",    "gunblock", "ublock",
+      "uunblock", "speedtest", "spt",    "broadcast", "gcast"};
+  static const std::set<string> playback = {"play", "vplay", "playforce",
+                                            "vplayforce", "queue"};
+  if (!clicked &&
+      (general.contains(cmd) || (uid == owner && owner_only.contains(cmd)) ||
+       playback.contains(cmd) || controls.contains(cmd) || channelCommands.contains(cmd)))
+    erase_message(chat, m.value("message_id", Id{0}), "command");
   auto reply = [&](string t) { send(chat, t); };
   auto L = [&](string k) { return tr(chat, k); };
   auto& s = settings(chat);
@@ -48,8 +74,13 @@ void Music::handle(J m) {
     s["seen"] = true;
     store.save();
   }
-  const bool clicked = m.value("panel_action", false);
-  auto menu = [&](string text, J rows, string pic = "") {
+  auto menu = [&](string text, J rows, string pic = "", J body = nullptr) {
+    if (animation.show(
+            api, chat,
+            clicked && m.contains("rich_message") ? m.value("message_id", Id{0})
+                                                  : 0,
+            m.value("message_thread_id", Id{0}), text, rows, pic, body))
+      return;
     if (clicked && m.contains("rich_message") &&
         env("RICH_MESSAGES", "true") != "false") {
       try {
@@ -58,14 +89,14 @@ void Music::handle(J m) {
               {"message_id", m.at("message_id")},
               {"rich_message",
                rich::document(text, rows, pic,
-                              env("CUSTOM_EMOJI", "true") != "false")}});
+                              env("CUSTOM_EMOJI", "true") != "false", body)}});
         return;
       } catch (const cppgram::botapi105::ApiError& e) {
         if (e.code() != 400) throw;
         if (e.description().find("not modified") != string::npos) return;
       }
     }
-    send(chat, text, rows, pic);
+    send(chat, text, rows, pic, body);
   };
   if (clicked && cmd == "closehelp") {
     call("deleteMessage",
@@ -73,20 +104,69 @@ void Music::handle(J m) {
     return;
   }
   if (cmd == "start") {
-    string message =
-        subst(subst(L("onboarding_greeting"), "{0}", who), "{1}",
-              m.at("from").value("first_name", "")) +
-        "\n" +
-        subst(L("onboarding_intro"), "{0}", env("BOT_NAME", "Shizu Music"));
     const auto& dict = languages.at(s.value("lang", "en"));
-    if (dict.contains("onboarding_features_rows")) {
-      message += "\n\n" + L("onboarding_features_heading");
-      for (auto& row : dict.at("onboarding_features_rows"))
-        if (row.is_array() && row.size() > 1)
-          message += "\n" + plain(row.at(0).get<string>() + " · " +
-                                  row.at(1).get<string>());
-      message += "\n\n" + L("onboarding_powered_by");
+    string name = m.at("from").value("first_name", who);
+    string bot = env("BOT_NAME", "Shizu Music");
+    auto greeting = subst(L("onboarding_greeting"), "{0}", who);
+    auto intro = L("onboarding_intro");
+    auto insert = [](string pattern, string marker, J value) -> J {
+      auto at = pattern.find(marker);
+      if (at == string::npos) return pattern;
+      return J::array(
+          {pattern.substr(0, at), value, pattern.substr(at + marker.size())});
+    };
+    auto paragraph = [](J text) {
+      return J{{"type", "paragraph"}, {"text", text}};
+    };
+    auto details = [](string title, J blocks) {
+      return J{{"type", "details"},
+               {"summary", title},
+               {"is_open", true},
+               {"blocks", blocks}};
+    };
+    J welcome = J::array(
+        {paragraph(insert(greeting, "{1}",
+                          J{{"type", "url"},
+                            {"text", name},
+                            {"url", "tg://user?id=" + who}})),
+         paragraph(insert(intro, "{0}", J{{"type", "bold"}, {"text", bot}}))});
+    string message = subst(greeting, "{1}", name) + "\n" +
+                     subst(intro, "{0}", bot) + "\n\n" +
+                     L("onboarding_features_heading");
+    const auto& headers = dict.at("onboarding_features_headers");
+    J cells = J::array({rich::pair_row(headers.at(0), headers.at(1), true)});
+    for (const auto& row : dict.at("onboarding_features_rows")) {
+      string left = plain(row.at(0)), right = plain(row.at(1));
+      cells.push_back(rich::pair_row(left, right));
+      message += "\n" + left + " · " + right;
     }
+    J reasons = J::array();
+    message += "\n\n" + L("onboarding_why_heading");
+    string raw = dict.at("onboarding_why_body");
+    for (size_t start = 0; start < raw.size();) {
+      auto end = raw.find("</p>", start);
+      auto line = plain(raw.substr(start, end - start));
+      if (!line.empty()) {
+        reasons.push_back(paragraph(line));
+        message += "\n" + line;
+      }
+      if (end == string::npos) break;
+      start = end + 4;
+    }
+    auto footer = L("onboarding_powered_by");
+    message += "\n\n" + footer;
+    J credit = footer;
+    auto pos = footer.find("»");
+    if (pos != string::npos)
+      credit = J::array({footer.substr(0, pos + 2) + " ",
+                         J{{"type", "url"},
+                           {"text", footer.substr(pos + 2)},
+                           {"url", tg(env("SUPPORT_GROUP", "PBXCHATS"))}}});
+    J body = J::array({nullptr, J{{"type", "blockquote"}, {"blocks", welcome}},
+                       details(L("onboarding_features_heading"),
+                               J::array({rich::table(cells)})),
+                       details(L("onboarding_why_heading"), reasons),
+                       rich::quote(credit)});
     auto add = rich::button(L("btn_add_me"),
                             "https://t.me/" + username + "?startgroup=true",
                             "5222148368955877900", "success");
@@ -119,46 +199,105 @@ void Music::handle(J m) {
       rows.push_back(J::array({help}));
     }
     menu(message, rows,
-         env("START_IMG_URL", "https://files.catbox.moe/jgt2vm.png"));
+         env("START_IMG_URL", "https://files.catbox.moe/jgt2vm.png"), body);
     return;
   }
   if (cmd == "help") {
+    auto image = env("START_IMG_URL", "https://files.catbox.moe/jgt2vm.png");
+    const auto& dict = languages.at(s.value("lang", "en"));
     auto& cats = languages["en"]["help_categories"];
+    // Wide rows first. Navigation follows the same order as the menu.
+    static const std::pair<string, string> layout[] = {
+        {"playlist", "5843862283964390528"},
+        {"channel", "5771868281212245617"},
+        {"assistant", "6007938409857815902"},
+        {"blchat", "5872829476143894491"},
+        {"blusers", "5872829476143894491"},
+        {"ping", "5897607722295103204"},
+        {"admin", "5391034312759980875"},
+        {"autoplay", "5931621672846103580"},
+        {"gcast", "5771695636411847302"},
+        {"play", "5891249688933305846"},
+        {"speed", "5877260593903177342"},
+        {"info", "5877495434124988415"}};
+    auto home =
+        rich::button(L("btn_home"), "start", "5967822972931542886", "success");
+    auto closeButton = rich::button(L("btn_close"), "closehelp",
+                                    "5778527486270770928", "danger");
     if (cats.contains(arg)) {
       auto category = languages.at(s.value("lang", "en"))
                           .value("help_categories", J::object())
                           .value(arg, cats.at(arg));
-      string msg = plain(category.value("title", "") + "\n" +
-                         category.value("desc", ""));
-      for (auto& row : category["rows"])
-        if (row.is_array() && row.size() >= 2)
-          msg += "\n" + plain(row.at(0).get<string>() + " · " +
-                              row.at(1).get<string>());
-      menu(msg, J::array({J::array({btn(L("btn_back"), "help")}),
-                          J::array({rich::button(L("btn_close"), "closehelp",
-                                                 "5778527486270770928",
-                                                 "danger")})}));
+      auto title = plain(category.value("title", ""));
+      auto desc = plain(category.value("desc", ""));
+      string msg = title + "\n" + desc;
+      J cells = J::array(
+          {rich::pair_row(L("kv_command"), L("kv_description"), true)});
+      for (auto& row : category["rows"]) {
+        if (!row.is_array() || row.size() < 2) continue;
+        auto left = plain(row.at(0)), right = plain(row.at(1));
+        msg += "\n" + left + " · " + right;
+        cells.push_back(
+            rich::pair_row(rich::commands(left), rich::commands(right)));
+      }
+      J body = J::array({nullptr, rich::heading(title),
+                         J{{"type", "paragraph"}, {"text", desc}},
+                         rich::table(cells)});
+      size_t index = 0;
+      constexpr auto count = std::size(layout);
+      while (index < count && "help_" + layout[index].first != arg) ++index;
+      auto target = [&](size_t i) {
+        return "help help_" + layout[i % count].first;
+      };
+      auto back =
+          rich::button(L("btn_back"), index == 0 ? "help" : target(index - 1),
+                       "5222108309795908493", "success");
+      auto nextPage = rich::button(L("kv_next"), target(index + 1),
+                                   "5931621672846103580", "primary");
+      menu(msg,
+           J::array({J::array({back, nextPage}),
+                     J::array({rich::button(L("btn_home"), "help",
+                                            "5967822972931542886", "success")}),
+                     J::array({closeButton})}),
+           image, body);
       return;
     }
     J kb = J::array();
-    static const std::pair<string, string> layout[] = {
-        {"admin", "5391034312759980875"},   {"autoplay", "5931621672846103580"},
-        {"gcast", "5771695636411847302"},   {"blchat", "5872829476143894491"},
-        {"blusers", "5872829476143894491"}, {"ping", "5897607722295103204"},
-        {"play", "5891249688933305846"},    {"speed", "5877260593903177342"},
-        {"info", "5877495434124988415"},    {"playlist", "5843862283964390528"},
-        {"channel", "5771868281212245617"}};
     for (const auto& [key, icon] : layout) {
       if (kb.empty() || kb.back().size() == 3) kb.push_back(J::array());
       kb.back().push_back(
           rich::button(L("help_btn_" + key), "help help_" + key, icon,
                        kb.back().size() == 1 ? "success" : "primary"));
     }
-    kb.push_back(J::array(
-        {rich::button(L("btn_home"), "start", "5967822972931542886", "success"),
-         rich::button(L("btn_close"), "closehelp", "5778527486270770928",
-                      "danger")}));
-    menu(L("help_pick_category_title"), kb);
+    kb.push_back(
+        J::array({home, rich::button(L("btn_language"), "language",
+                                     "5409109841538994759", "primary")}));
+    kb.push_back(J::array({closeButton}));
+    auto title = L("help_pick_category_title");
+    auto name = m.at("from").value("first_name", who);
+    auto note =
+        subst(subst(L("help_pick_category_note"), "{0}", who), "{1}", name);
+    auto headers =
+        dict.value("onboarding_features_headers",
+                   languages.at("en").at("onboarding_features_headers"));
+    auto features = dict.value("help_features_rows",
+                               languages.at("en").at("help_features_rows"));
+    auto summary = L("help_features_heading");
+    auto footer = L("onboarding_powered_by");
+    J cells = J::array({rich::pair_row(headers.at(0), headers.at(1), true)});
+    string msg = title + "\n" + note + "\n" + summary;
+    for (auto& row : features) {
+      auto left = plain(row.at(0)), right = plain(row.at(1));
+      cells.push_back(rich::pair_row(left, right));
+      msg += "\n" + left + " · " + right;
+    }
+    J details = {{"type", "details"},
+                 {"summary", summary},
+                 {"is_open", true},
+                 {"blocks", J::array({rich::table(cells)})}};
+    menu(msg + "\n" + footer, kb, image,
+         J::array({rich::heading(title), nullptr, rich::quote(note), details,
+                   J{{"type", "divider"}}, rich::quote(footer)}));
     return;
   }
   if (cmd == "repo")
@@ -174,11 +313,15 @@ void Music::handle(J m) {
   if (cmd == "ping") {
     auto b = steady_clock::now();
     call("getMe", J::object());
-    return reply(
-        L("ping_title") + "\n" +
-        to_string(
-            duration_cast<milliseconds>(steady_clock::now() - b).count()) +
-        " ms · CppGram 2.0.0");
+    auto ms =
+        to_string(duration_cast<milliseconds>(steady_clock::now() - b).count());
+    auto title = subst(L("ping_title"), "{0}", ms);
+    auto rows = J::array({rich::pair_row("CppGram", "2.0.0"),
+                          rich::pair_row("Telegram API", ms + " ms")});
+    auto body = J::array({rich::heading(title), rich::table(rows),
+                          rich::quote(L("ping_footer_by"))});
+    send(chat, summary(body), nullptr, env("PING_IMG_URL"), body);
+    return;
   }
   if (cmd == "language" || cmd == "setlang" || cmd == "lang") {
     if (!languages.contains(arg)) {
@@ -255,13 +398,13 @@ void Music::handle(J m) {
           if (target > 0 && !flags.contains("-user")) continue;
           if (target < 0 && flags.contains("-nogroup")) continue;
           try {
-            auto copy =
-                ref.empty()
-                    ? call("sendMessage", {{"chat_id", target}, {"text", arg}})
-                    : call("copyMessage",
-                           {{"chat_id", target},
-                            {"from_chat_id", chat},
-                            {"message_id", ref.at("message_id")}});
+            auto copy = ref.empty()
+                            ? send(target, arg, nullptr, "",
+                                   J::array({rich::quote(arg)}))
+                            : call("copyMessage",
+                                   {{"chat_id", target},
+                                    {"from_chat_id", chat},
+                                    {"message_id", ref.at("message_id")}});
             ++ok;
             if (target < 0 &&
                 (flags.contains("-pin") || flags.contains("-pinloud"))) {
@@ -344,13 +487,7 @@ void Music::handle(J m) {
     return reply("Channel linked.");
   }
   Id id = chat;
-  static const std::set<string> channelCommands = {
-      "cplay",     "cvplay",     "cplayforce", "cvplayforce", "cpplay",
-      "cpause",    "cresume",    "cskip",      "cstop",       "cend",
-      "cclear",    "cseek",      "cseekback",  "cspeed",      "cspeedreset",
-      "cbass",     "cbassoff",   "ceffecton",  "ceffectoff",  "ceffects",
-      "cautoplay", "cthumbnail", "cqueue",     "chidepanel"};
-  if (channelCommands.contains(cmd)) {
+  if (channelCommands.contains(cmd) || (clicked && cmd == "chidepanel")) {
     if (!s.contains("channel")) return reply("Use /addchannel first.");
     id = s.at("channel");
     cmd.erase(0, 1);
@@ -444,48 +581,99 @@ void Music::handle(J m) {
     if (force && !admin(chat, uid)) return reply(L("admin_only_title"));
     if (rooms.contains(id) && rooms.at(id).songs.size() >= 20)
       return reply("Queue limit is 20.");
-    reply(L("play_processing_title"));
-    auto batch =
-        playlist(arg, cmd.starts_with("v"),
-                 rooms.contains(id) ? 20 - rooms.at(id).songs.size() : 20);
-    if (!batch.empty()) {
-      bool first = true;
-      for (auto& item : batch) {
-        if (first) {
-          enqueue(id, chat, item, force);
-          first = false;
-        } else
-          rooms.at(id).songs.push_back(item);
+    if (arg.empty() && !m.contains("reply_to_message"))
+      return reply("/play <song name or YouTube URL>");
+    auto requested = steady_clock::now();
+    std::future<J> lookup;
+    if (!arg.empty() && !m.contains("reply_to_message") &&
+        arg.find("list=") == string::npos)
+      lookup =
+          std::async(std::launch::async, search, arg, cmd.starts_with("v"));
+    auto stage = L(m.contains("reply_to_message") ? "play_processing_media"
+                                                  : "play_processing_title");
+    J pending = J::array(
+        {rich::heading(stage),
+         rich::table(J::array(
+             {rich::pair_row(L("ui_request"),
+                             arg.empty() ? L("play_processing_media") : arg),
+              rich::pair_row(L("kv_by"),
+                             m.at("from").value("first_name", who))}))});
+    auto status = send(chat, stage + (arg.empty() ? "" : "\n" + arg), nullptr,
+                       "", pending);
+    struct Processing {
+      Music& bot;
+      Id chat, message;
+      ~Processing() {
+        if (message) bot.erase_message(chat, message);
       }
-      return reply(to_string(batch.size()) + " tracks added.");
+    } processing{*this, chat, status.value("message_id", Id{0})};
+    Id* loading = status.value("_rich", false) ? &processing.message : nullptr;
+    string phase = "search";
+    try {
+      auto batch =
+          playlist(arg, cmd.starts_with("v"),
+                   rooms.contains(id) ? 20 - rooms.at(id).songs.size() : 20);
+      if (!batch.empty()) {
+        const size_t old_size =
+            rooms.contains(id) ? rooms.at(id).songs.size() : 0;
+        bool first = true;
+        for (auto& item : batch) {
+          item["requester"] = m.at("from").value("first_name", who);
+          if (first) {
+            phase = "playback";
+            enqueue(id, chat, item, force, loading);
+            first = false;
+          } else
+            rooms.at(id).songs.push_back(item);
+        }
+        if (batch.size() > 1) {
+          auto notice = send(chat, to_string(batch.size()) + " tracks added.");
+          rooms.at(id).remember_notice(
+              force ? old_size + 1 : std::max<size_t>(1, old_size), chat,
+              notice);
+        }
+        return;
+      }
+      phase = "download";
+      auto t = file(false);
+      if (t.empty() && !arg.empty()) {
+        phase = "search";
+        t = lookup.valid() ? lookup.get() : search(arg, cmd.starts_with("v"));
+        std::cerr << "[music] search + status "
+                  << duration_cast<milliseconds>(steady_clock::now() -
+                                                 requested)
+                         .count()
+                  << " ms\n";
+      }
+      if (t.empty()) return reply("/play <song name or YouTube URL>");
+      t["requester"] = m.at("from").value("first_name", who);
+      phase = "playback";
+      enqueue(id, chat, t, force, loading);
+      if (db.value("logger", false) && !env("LOGGER_ID").empty()) try {
+          string log = env("LOGGER_ID");
+          if (log.starts_with("https://t.me/")) log = "@" + log.substr(13);
+          J dest = log.starts_with("@") ? J(log) : J(number(log));
+          send(dest, "Playback in " + where);
+        } catch (...) {
+        }
+    } catch (const std::exception& ex) {
+      report_failure(chat, ex, phase, loading);
     }
-    auto t = file(false);
-    if (t.empty() && !arg.empty()) t = search(arg, cmd.starts_with("v"));
-    if (t.empty()) return reply("/play <song name or YouTube URL>");
-    t["requester"] = m.at("from").value("first_name", who);
-    enqueue(id, chat, t, force);
-    if (db.value("logger", false) && !env("LOGGER_ID").empty()) try {
-        string log = env("LOGGER_ID");
-        if (log.starts_with("https://t.me/")) log = "@" + log.substr(13);
-        J dest = log.starts_with("@") ? J(log) : J(number(log));
-        call("sendMessage",
-             {{"chat_id", dest}, {"text", "Playback in " + where}});
-      } catch (...) {
-      }
     return;
   }
   if (cmd == "queue") {
     if (!rooms.contains(id)) return reply(L("skip_empty_note"));
-    string out = "Queue";
-    int i = 0;
-    for (auto& t : rooms.at(id).songs)
-      out += "\n" + to_string(++i) + ". " + t.value("title", "");
-    return reply(out);
+    J cells = J::array();
+    int index = 0;
+    for (auto& t : rooms.at(id).songs) {
+      string key = index == 0 ? L("kv_now_playing") : "#" + to_string(index);
+      cells.push_back(rich::pair_row(key, track_name(t)));
+      ++index;
+    }
+    auto body = J::array({rich::heading("🎶 Queue"), rich::table(cells)});
+    send(chat, summary(body), nullptr, "", body);
+    return;
   }
-  static const std::set<string> controls = {
-      "pause",      "resume",   "skip",    "stop",     "end",       "clear",
-      "seek",       "seekback", "reboot",  "autoplay", "thumbnail", "speed",
-      "speedreset", "bass",     "bassoff", "effecton", "effectoff", "effects"};
   if (!controls.contains(cmd)) return;
   bool preference = cmd == "autoplay" || cmd == "thumbnail";
   if ((!preference || !arg.empty()) && !admin(chat, uid))
@@ -533,10 +721,11 @@ void Music::handle(J m) {
   if (!rooms.contains(id)) return reply(L("skip_empty_note"));
   auto& r = rooms.at(id);
   if (cmd == "skip") {
-    next(id);
-    return reply(L("skip_skipped_title"));
+    next(id, true);
+    return;
   }
   if (cmd == "clear") {
+    clear_notices(r, true);
     r.songs.resize(1);
     return reply("Cleared upcoming tracks.");
   }
@@ -547,6 +736,7 @@ void Music::handle(J m) {
       r.src.offset = r.position();
       r.since = steady_clock::now();
       r.paused = paused;
+      r.reset_clock();
       r.refresh = steady_clock::now();
     }
     return reply(L(cmd + "_title"));

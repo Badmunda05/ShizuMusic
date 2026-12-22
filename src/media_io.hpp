@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <regex>
 #include <sstream>
@@ -103,15 +104,47 @@ inline J search(const string& q, bool video) {
   string target = "ytsearch1:" + q;
   if (std::regex_search(q, m, pattern))
     target = "https://www.youtube.com/watch?v=" + m[1].str();
-  auto j =
-      J::parse(capture("yt-dlp --ignore-config --no-playlist --skip-download "
-                       "--no-warnings --dump-json " +
-                       cookies() + " -- " + shell_quote(target)));
+  // Only the command thread owns this bounded metadata cache.
+  static std::map<string, std::pair<steady_clock::time_point, J>> recent;
+  if (auto it = recent.find(target);
+      it != recent.end() && it->second.first > steady_clock::now()) {
+    auto hit = it->second.second;
+    hit["video"] = video;
+    return hit;
+  }
+  auto lookup = [&](string flags) {
+    return J::parse(
+        capture("yt-dlp --ignore-config --no-playlist --skip-download "
+                "--no-warnings --dump-json " +
+                flags + " " + cookies() + " -- " + shell_quote(target)));
+  };
+  J j;
+  if (target.starts_with("ytsearch1:")) j = lookup("--flat-playlist");
+  if (!j.contains("id") || !j.contains("title") || !j.contains("duration") ||
+      !j.at("duration").is_number())
+    j = lookup("");
   auto id = j.at("id").get<string>();
   int d = j.at("duration").get<int>();
   if (!valid(id) || d <= 0 || d > 1800) throw std::runtime_error("duration");
-  return J{
+  J result = {
       {"id", id}, {"title", j.at("title")}, {"duration", d}, {"video", video}};
+  if (recent.size() >= 128) recent.erase(recent.begin());
+  recent[target] = {steady_clock::now() + 10min, result};
+  return result;
+}
+inline bool playable(const string& path, bool video) {
+  if (!fs::is_regular_file(path) || fs::file_size(path) <= 4096) return false;
+  try {
+    auto streams = capture(
+        "ffprobe -v error -protocol_whitelist file,pipe -format_whitelist "
+        "mov,matroska,webm,ogg,wav,mp3,aac,flac,mpegts,avi -show_entries "
+        "stream=codec_type -of csv=p=0 " +
+        shell_quote(path));
+    return streams.find("audio") != string::npos &&
+           (!video || streams.find("video") != string::npos);
+  } catch (...) {
+    return false;
+  }
 }
 inline string download(const J& t) {
   string id = t.at("id");
@@ -119,7 +152,8 @@ inline string download(const J& t) {
   bool video = t.value("video", false);
   fs::create_directories("downloads");
   string path = "downloads/" + id + (video ? ".mp4" : ".mp3");
-  if (fs::is_regular_file(path) && fs::file_size(path) > 4096) return path;
+  if (playable(path, video)) return path;
+  fs::remove(path);
   auto base = env("API_URL", env("YT_API_URL")),
        key = env("API_KEY", env("YT_API_KEY"));
   if (!base.empty() && !key.empty()) {
@@ -129,7 +163,7 @@ inline string download(const J& t) {
       http(
           base + "/download?url=" + id + "&type=" + (video ? "video" : "audio"),
           "x-api-key: " + key, path + ".part");
-      if (fs::file_size(path + ".part") > 4096) {
+      if (playable(path + ".part", video)) {
         fs::rename(path + ".part", path);
         return path;
       }
@@ -137,15 +171,26 @@ inline string download(const J& t) {
     }
     fs::remove(path + ".part");
   }
+  // Keep the original audio container. The legacy .mp3 cache key is internal.
+  string tmp = path + ".fetch";
+  fs::remove(tmp);
   string format = video
                       ? "-f 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[ext=mp4]' "
                         "--merge-output-format mp4"
-                      : "-x --audio-format mp3";
-  capture("yt-dlp --ignore-config --no-playlist --quiet --max-filesize 512M " +
-          cookies() + " " + format + " -o 'downloads/" + id +
-          ".%(ext)s' -- 'https://www.youtube.com/watch?v=" + id + "'");
-  if (!fs::is_regular_file(path) || fs::file_size(path) < 4096)
+                      : "-f 'bestaudio/best'";
+  auto output = video ? tmp + ".%(ext)s" : tmp;
+  auto ready = video ? tmp + ".mp4" : tmp;
+  fs::remove(ready);
+  capture(
+      "yt-dlp --ignore-config --no-playlist --quiet --max-filesize 512M "
+      "--concurrent-fragments 3 " +
+      cookies() + " " + format + " -o " + shell_quote(output) +
+      " -- 'https://www.youtube.com/watch?v=" + id + "'");
+  if (!playable(ready, video)) {
+    fs::remove(ready);
     throw std::runtime_error("download");
+  }
+  fs::rename(ready, path);
   return path;
 }
 

@@ -29,9 +29,12 @@ struct Engine final : cppgram::GroupCallVoiceEngine {
   ~Engine() { stop(); }
   void replace(const Source& next) {
     auto audio = build_ffmpeg_cmd(next.path, next.offset);
-    auto filter = "bass=g=" + std::to_string(next.bass) +
-                  "," + tempo(next.speed);
-    audio.insert(audio.find(" -f s16le"), " -vn -af " + shell_quote(filter));
+    auto filter =
+        "bass=g=" + std::to_string(next.bass) + "," + tempo(next.speed);
+    audio.insert(audio.find(" -f s16le"),
+                 (next.bass || next.speed != 1)
+                     ? " -vn -af " + shell_quote(filter)
+                     : " -vn");
     string video;
     if (next.video)
       video =
@@ -111,7 +114,7 @@ cppgram::ClientOptions opts() {
     return o;
   }
   o.session_path = required("CPPGRAM_SESSION");
-  struct stat st {};
+  struct stat st{};
   if (lstat(o.session_path.c_str(), &st) || !S_ISREG(st.st_mode) ||
       (st.st_mode & 077) || st.st_uid != geteuid())
     throw std::runtime_error("private assistant file required");
@@ -170,7 +173,11 @@ class Calls final : public Voice {
             const string& invite) override {
     if (auto it = rooms.find(id); it != rooms.end()) {
       if (it->second->engine.source.video == source.video) {
-        it->second->engine.replace(source);
+        try {
+          it->second->engine.replace(source);
+        } catch (const MediaError&) {
+          recover(id, source);
+        }
         return;
       }
       auto call = it->second->call;
@@ -196,9 +203,27 @@ class Calls final : public Voice {
     room->join(source);
     rooms.emplace(id, std::move(room));
   }
-  void stop(Id id) override {
-    rooms.erase(id);
+  Id clock(Id id) override { return media->time(id); }
+  VoiceHealth health(Id id) override {
+    auto& room = *rooms.at(id);
+    if (!client.is_connected()) client.connect();
+    auto source = room.engine.audio_source();
+    auto list =
+        client.get_group_call_participants(room.call, {}, {source}, "", 1);
+    for (auto& p : list.participants)
+      if (p.source == source && !p.left)
+        return p.muted ? VoiceHealth::muted : VoiceHealth::ok;
+    return VoiceHealth::missing;
   }
+  void recover(Id id, const Source& src) override {
+    auto call = rooms.at(id)->call;
+    rooms.erase(id);
+    if (!client.is_connected()) client.connect();
+    auto fresh = std::make_unique<Room>(client, call, *media, id);
+    fresh->join(src);
+    rooms.emplace(id, std::move(fresh));
+  }
+  void stop(Id id) override { rooms.erase(id); }
   void pause(Id id, bool pause) override {
     if (pause)
       media->pause(id);

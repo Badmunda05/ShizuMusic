@@ -642,6 +642,24 @@
           "ғᴜʟʟ sᴛᴀᴛs — sʏsᴛᴇᴍ + ᴍᴏɴɢᴏᴅʙ ɪɴғᴏ (ᴏᴡɴᴇʀ ᴏɴʟʏ)"
         ]
       ]
+    },
+    "help_assistant": {
+      "title": "🎧 ᴀssɪsᴛᴀɴᴛ & ᴠᴏɪᴄᴇ ᴄʜᴀᴛ",
+      "desc": "Invite the assistant account to the group and let it speak in the voice chat.",
+      "rows": [
+        [
+          "/ping",
+          "Check bot connectivity"
+        ],
+        [
+          "/play",
+          "Start a song in an active voice chat"
+        ],
+        [
+          "/queue",
+          "View the current queue"
+        ]
+      ]
     }
   },
   "lang_title": "<emoji id=\"5409109841538994759\">🌈</emoji> ʟᴀɴɢᴜᴀɢᴇ",
@@ -775,5 +793,15 @@
   "ch_linked_note": "ɴᴏᴡ ᴜsᴇ /cplay /cvplay /cplayforce /cskip /cpause /cresume /cstop — sᴀᴍᴇ ᴀs ᴛʜᴇ ɴᴏʀᴍᴀʟ ᴄᴏᴍᴍᴀɴᴅs, ʙᴜᴛ ғᴏʀ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ's ᴠᴏɪᴄᴇ ᴄʜᴀᴛ.\nᴛʜᴇ ᴀssɪsᴛᴀɴᴛ ᴊᴏɪɴs ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ʙʏ ɪᴛsᴇʟғ. ɪғ ɪᴛ ғᴀɪʟs, sᴛᴀʀᴛ ᴀ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ɪɴ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ᴏɴᴄᴇ ᴀɴᴅ ᴛʀʏ ᴀɢᴀɪɴ.",
   "ch_unlinked_title": "<emoji id=\"5377377257356537351\">🌙</emoji> ᴄʜᴀɴɴᴇʟ ᴜɴʟɪɴᴋᴇᴅ",
   "ch_unlinked_note": "ᴄʜᴀɴɴᴇʟ ᴘʟᴀʏʙᴀᴄᴋ ᴡᴀs sᴛᴏᴘᴘᴇᴅ ᴀɴᴅ ᴛʜᴇ ʟɪɴᴋ ʀᴇᴍᴏᴠᴇᴅ.",
-  "help_btn_channel": "ᴄʜᴀɴɴᴇʟ"
+  "help_btn_channel": "ᴄʜᴀɴɴᴇʟ",
+  "help_btn_assistant": "ᴀssɪsᴛᴀɴᴛ",
+  "ui_access": "Add the assistant to the group and check its access.",
+  "ui_voice": "Start the voice chat and allow the assistant to speak.",
+  "ui_search": "Try a different title or a direct YouTube link.",
+  "ui_length": "Use a track between 1 second and 30 minutes.",
+  "ui_download": "Media download failed. Try another source.",
+  "ui_retry": "Please try again or open /help.",
+  "ui_request": "Request",
+  "ui_connection": "Connection",
+  "ui_playback": "Playback"
 }

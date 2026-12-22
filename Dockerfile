@@ -14,6 +14,7 @@ WORKDIR /app
 COPY --from=builder /src/build/shizumusic .
 COPY --from=builder /src/vendor/ntgcalls/lib/libntgcalls.so lib/
 COPY lang/ lang/
+COPY assets/ assets/
 COPY LICENSE NOTICE.md ./
 RUN mkdir data downloads && chown 10001:10001 data downloads
 ENV HOME=/tmp

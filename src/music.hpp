@@ -6,6 +6,7 @@
 #include <mutex>
 #include <set>
 
+#include "animated_menu.hpp"
 #include "autoplay.hpp"
 #include "cppgram/botapi105/client.h"
 #include "rich.hpp"
@@ -51,14 +52,37 @@ struct RoomState {
   Id origin = 0;
   Id panel = 0;
   bool photo = false, rich = false, icons = false;
-  string art, pic, label;
+  string art, pic;
+  J archived;
+  Id panel_chat = 0;
   J buttons;
   steady_clock::time_point refresh{};
   std::deque<J> songs;
+  // Positions stay stable across push_front (force play) and pop_front.
+  // Message references never enter saved playlists or database records.
+  Id front_slot = 0;
+  std::map<Id, std::vector<std::pair<Id, Id>>> receipts;
+  void remember_notice(size_t index, Id chat, const J& response) {
+    auto message = response.value("message_id", Id{0});
+    if (message > 0 && index < songs.size())
+      receipts[front_slot + static_cast<Id>(index)].emplace_back(chat, message);
+  }
   autoplay::Queue mix;
   Source src;
   bool paused = false;
   steady_clock::time_point since = steady_clock::now();
+  Id last_tick = -1;
+  int missed = 0;
+  bool recovered = false, muted = false;
+  steady_clock::time_point check_at{}, remote_at{}, progress_at{};
+  void reset_clock() {
+    check_at = steady_clock::now() + 4s;
+    remote_at = steady_clock::now() + 10s;
+    last_tick = -1;
+    progress_at = steady_clock::now();
+    missed = 0;
+    muted = false;
+  }
   int position() const {
     return src.offset +
            (paused ? 0
@@ -67,6 +91,7 @@ struct RoomState {
   }
 };
 struct Music {
+  AnimatedMenu animation;
   Api& api;
   Store& store;
   J& db;
@@ -109,18 +134,19 @@ struct Music {
   }
   // Retry only explicit API rejections. A transport timeout may follow a
   // successful delivery, so repeating it could duplicate the message.
-  J send(Id id, string text, J rows = nullptr, string pic = "") {
+  J send(J id, string text, J rows = nullptr, string pic = "",
+         J body = nullptr) {
     if (env("RICH_MESSAGES", "true") != "false") {
       for (int variant = 0; variant < 3; variant++) {
         if (variant == 2 && pic.empty()) break;
         bool icons = variant == 0 && env("CUSTOM_EMOJI", "true") != "false";
         if (variant == 0 && !icons) continue;
         try {
-          auto sent = call(
-              "sendRichMessage",
-              {{"chat_id", id},
-               {"rich_message",
-                rich::document(text, rows, variant == 2 ? "" : pic, icons)}});
+          auto sent = call("sendRichMessage",
+                           {{"chat_id", id},
+                            {"rich_message",
+                             rich::document(text, rows, variant == 2 ? "" : pic,
+                                            icons, body)}});
           sent["_rich"] = true;
           sent["_icons"] = icons;
           sent["_pic"] = variant == 2 ? "" : pic;
@@ -161,16 +187,76 @@ struct Music {
     for (int i = 0; i < 10; i++) bar += i == mark ? "♡" : "—";
     return bar + " " + clock(total);
   }
-  string card(RoomState& r) {
-    auto& t = r.songs.front();
-    string title = tr(r.origin, "now_playing_title");
-    string out = title + "\n" + t.value("title", "Track") + "\n" +
-                 (r.paused ? "⏸ " : "▶ ") +
-                 (t.value("video", false) ? "Video" : "Audio") + " · " +
-                 to_string(r.songs.size()) + " " + tr(r.origin, "kv_songs");
+  static string track_name(const J& t) {
+    string title = t.value("title", "Track");
+    if (valid(t.value("id", ""))) {
+      auto cut = title.find(" || ");
+      if (cut != string::npos && cut > 0) {
+        auto next = title.find(" || ", cut + 4);
+        if (next != string::npos) title.resize(next);
+        title.replace(cut, 4, " — ");
+      }
+    }
+    return title;
+  }
+  J track_rows(Id chat, const J& t) {
+    auto label = [&](string k) { return tr(chat, k); };
+    auto title = track_name(t);
+    int seconds = t.value("duration", 0);
+    string length = seconds > 0 ? to_string(seconds / 60) +
+                                      (seconds % 60 < 10 ? ":0" : ":") +
+                                      to_string(seconds % 60)
+                                : "—";
+    J cells = J::array({rich::pair_row(label("kv_title"), title),
+                        rich::pair_row(label("kv_duration"), length)});
     if (t.contains("requester"))
-      out += "\n" + tr(r.origin, "kv_by") + " · " + t.value("requester", "");
+      cells.push_back(rich::pair_row(label("kv_by"), t.at("requester")));
+    return cells;
+  }
+  J player_body(RoomState& r) {
+    auto& t = r.songs.front();
+    auto label = [&](string k) { return tr(r.origin, k); };
+    auto cells = track_rows(r.origin, t);
+    string mode = r.paused ? "⏸ " : "▶ ";
+    mode += t.value("video", false) ? label("kv_video") : "Audio";
+    if (r.songs.size() > 1)
+      mode += "  •  " + to_string(r.songs.size()) + " " + label("kv_songs");
+    cells.push_back(rich::pair_row(label("kv_mode"), mode));
+    return J::array({rich::heading(label("now_playing_title")), nullptr,
+                     rich::table(cells)});
+  }
+  static string summary(const J& body) {
+    string out = body.at(0).at("text");
+    for (auto& block : body)
+      if (block.contains("cells"))
+        for (auto& row : block.at("cells"))
+          out += "\n" + row.at(0).at("text").get<string>() + " · " +
+                 row.at(1).at("text").get<string>();
     return out;
+  }
+  string card(RoomState& r) { return summary(player_body(r)); }
+  // Reuse the loading bubble, including on clients that retain deleted
+  // messages.
+  J finish_status(Id chat, Id* loading, J body, J rows = nullptr,
+                  string pic = "") {
+    if (loading && *loading) {
+      bool icons = env("CUSTOM_EMOJI", "true") != "false";
+      try {
+        call("editMessageText",
+             {{"chat_id", chat},
+              {"message_id", *loading},
+              {"rich_message", rich::document("", rows, pic, icons, body)}});
+        Id message = *loading;
+        *loading = 0;
+        return {{"message_id", message},
+                {"_rich", true},
+                {"_icons", icons},
+                {"_pic", pic}};
+      } catch (const cppgram::botapi105::ApiError& e) {
+        if (e.code() != 400 && e.code() != 404) throw;
+      }
+    }
+    return send(chat, summary(body), rows, pic, body);
   }
   J controls(Id id, RoomState& r) {
     auto& s = settings(id);
@@ -210,8 +296,8 @@ struct Music {
         J p = {{"chat_id", r.origin}, {"message_id", r.panel}};
         if (r.rich) {
           r.pic = settings(id).value("thumb", true) ? r.art : string{};
-          p["rich_message"] =
-              rich::document(card(r), r.buttons, r.pic, r.icons);
+          p["rich_message"] = rich::document(card(r), r.buttons, r.pic, r.icons,
+                                             player_body(r));
           call("editMessageText", p);
         } else {
           p[r.photo ? "caption" : "text"] = card(r);
@@ -222,17 +308,101 @@ struct Music {
       }
     }
   }
+  struct DeleteJob {
+    Id chat;
+    std::vector<Id> ids;
+    string kind;
+    unsigned attempt = 0;
+  };
+  std::multimap<steady_clock::time_point, DeleteJob> pending_deletes;
+  bool remove_ids(DeleteJob job) {
+    auto log = [&]() -> std::ostream& {
+      return std::cerr << "[cleanup] " << job.kind << " id=" << job.ids.front()
+                       << " count=" << job.ids.size() << " ";
+    };
+    int wait = 1 << job.attempt;
+    try {
+      J result = job.ids.size() == 1
+        ? call("deleteMessage", {{"chat_id", job.chat}, {"message_id", job.ids.front()}})
+        : call("deleteMessages", {{"chat_id", job.chat}, {"message_ids", job.ids}});
+      if (result == true) {
+        log() << "Telegram OK\n";
+        return true;
+      }
+      log() << "unexpected result";
+    } catch (const cppgram::botapi105::ApiError& e) {
+      if (e.description().find("message to delete not found") != string::npos) {
+        log() << "already absent\n";
+        return true;
+      }
+      log() << "API " << e.code();
+      if (e.code() == 429)
+        wait = std::max(wait, e.retry_after().value_or(5));
+      else if (e.code() < 500 && e.code() != 408) {
+        if (job.ids.size() > 1 && e.code() == 400 && pending_deletes.size()+job.ids.size() <= 512) {
+          std::cerr << " retry individually\n";
+          for (Id id : job.ids)
+            pending_deletes.emplace(steady_clock::now(), DeleteJob{job.chat,{id},job.kind});
+        } else {
+          std::cerr << (job.chat < 0 ? " check Delete Messages permission and message age\n"
+                                     : " check chat access and message age\n");
+        }
+        return false;
+      }
+    } catch (...) {
+      log() << "transport failure";
+    }
+    if (job.attempt >= 3 || pending_deletes.size() >= 512) {
+      std::cerr << " retry limit reached\n";
+      return false;
+    }
+    ++job.attempt;
+    pending_deletes.emplace(steady_clock::now() + std::chrono::seconds(wait), std::move(job));
+    std::cerr << " retry in " << wait << "s\n";
+    return false;
+  }
+  void retry_deletes(steady_clock::time_point now = steady_clock::now()) {
+    for (int i=0; i<3 && !pending_deletes.empty() && pending_deletes.begin()->first <= now; ++i) {
+      auto node = pending_deletes.extract(pending_deletes.begin());
+      remove_ids(std::move(node.mapped()));
+    }
+  }
+  bool erase_message(Id chat, Id message, const char* kind="processing") noexcept {
+    if (!chat || message <= 0) return false;
+    try { return remove_ids({chat,{message},kind}); }
+    catch (...) { std::cerr << "[cleanup] cannot schedule delete\n"; return false; }
+  }
+  void clear_notices(RoomState& r, bool all) {
+    std::map<Id, std::vector<Id>> groups;
+    for (auto it = r.receipts.begin(); it != r.receipts.end();) {
+      if (!all && it->first > r.front_slot) break;
+      for (auto [chat, message] : it->second) groups[chat].push_back(message);
+      it = r.receipts.erase(it);
+    }
+    for (auto& [chat, ids] : groups) {
+      for (size_t i=0; i<ids.size(); i+=100) {
+        auto end = ids.begin() + std::min(ids.size(), i+100);
+        remove_ids({chat, std::vector<Id>(ids.begin()+i,end), "queue"});
+      }
+    }
+  }
   void retire(RoomState& r) {
     if (!r.panel) return;
+    if (erase_message(r.panel_chat, r.panel, "player")) {
+      r.panel = 0;
+      return;
+    }
+    // If deletion is denied, still disable stale playback controls.
     try {
       if (r.rich)
         call("editMessageText",
-             {{"chat_id", r.origin},
+             {{"chat_id", r.panel_chat},
               {"message_id", r.panel},
-              {"rich_message", rich::document(r.label, nullptr, "", false)}});
+              {"rich_message",
+               rich::document("", nullptr, r.pic, false, r.archived)}});
       else
         call("editMessageReplyMarkup",
-             {{"chat_id", r.origin},
+             {{"chat_id", r.panel_chat},
               {"message_id", r.panel},
               {"reply_markup", {{"inline_keyboard", J::array()}}}});
     } catch (const std::exception&) {
@@ -240,7 +410,11 @@ struct Music {
     r.panel = 0;
   }
   void close(Id id) {
-    if (rooms.contains(id)) retire(rooms.at(id));
+    if (rooms.contains(id)) {
+      auto& room = rooms.at(id);
+      retire(room);
+      clear_notices(room, true);
+    }
     voice->stop(id);
     rooms.erase(id);
     std::lock_guard guard(lock);
@@ -312,6 +486,8 @@ struct Music {
     for (auto& [id, r] : rooms)
       if (r.songs.size() > 1 && schedule(r.songs[1])) return;
     for (auto& [id, r] : rooms)
+      if (r.songs.size() > 2 && schedule(r.songs[2])) return;
+    for (auto& [id, r] : rooms)
       for (auto& t : r.mix.ready)
         if (schedule(t)) return;
   }
@@ -326,11 +502,36 @@ struct Music {
     }
     return download(t);
   }
-  void play(Id id, int pos = 0, bool new_track = true) {
+  void skipped(Id chat, const string& previous, const J* current) {
+    auto label = [&](string k) { return tr(chat, k); };
+    J rows = J::array({rich::pair_row(label("kv_skipped"), previous)});
+    if (current)
+      rows.push_back(
+          rich::pair_row(label("kv_now_playing"), track_name(*current)));
+    J body = J::array(
+        {rich::heading(label("skip_skipped_title")), rich::table(rows)});
+    string text = summary(body);
+    if (!current) {
+      body.push_back(rich::quote(label("skip_queue_empty_note")));
+      text += "\n" + label("skip_queue_empty_note");
+    }
+    try {
+      send(chat, text, nullptr, "", body);
+    } catch (...) {
+      std::cerr << "Skip notice unavailable\n";
+    }
+  }
+  void play(Id id, int pos = 0, bool new_track = true, Id* loading = nullptr,
+            string previous = "") {
     auto& r = rooms.at(id);
     auto& t = r.songs.front();
     auto& s = settings(id);
-    Source src{local_media(t), t.value("video", false), pos};
+    auto start = steady_clock::now();
+    std::future<string> first;
+    if (r.src.path.empty() && !t.contains("path") &&
+        (!pending.valid() || pending_key != cache_key(t)))
+      first = std::async(std::launch::async, download, t);
+    Source src{"", t.value("video", false), pos};
     if (s.value("effects", true)) {
       src.bass = s.value("bass", 0);
       src.speed = s.value("speed", 1.0);
@@ -353,7 +554,17 @@ struct Music {
         }
       }
     }
+    src.path = first.valid() ? first.get() : local_media(t);
+    auto ready = steady_clock::now();
     voice->play(id, src, name, invite);
+    r.since = steady_clock::now();
+    r.reset_clock();
+    r.recovered = false;
+    std::cerr << "[music] media + chat "
+              << duration_cast<milliseconds>(ready - start).count()
+              << " ms, voice "
+              << duration_cast<milliseconds>(r.since - ready).count()
+              << " ms\n";
     if (new_track) {
       s["plays"] = s.value("plays", Id{}) + 1;
       db["plays"] = db.value("plays", Id{}) + 1;
@@ -368,17 +579,21 @@ struct Music {
       r.mix.reset();
     r.mix.remember(video_id);
     r.src = src;
-    r.since = steady_clock::now();
     r.paused = false;
     J kb = controls(id, r);
     retire(r);
+    clear_notices(r, false);
+    if (!previous.empty()) skipped(r.origin, previous, &t);
     r.art = valid(t.value("id", "")) ? "https://i.ytimg.com/vi/" +
                                            t.value("id", "") + "/hqdefault.jpg"
                                      : "";
     string pic = s.value("thumb", true) ? r.art : "";
-    r.label = t.value("title", "Track");
+
     try {
-      auto panel = send(r.origin, card(r), kb, pic);
+      auto panel = finish_status(r.origin, loading, player_body(r), kb, pic);
+      r.panel_chat = r.origin;
+      r.archived = J::array({rich::heading(tr(r.origin, "kv_song")), nullptr,
+                             rich::table(track_rows(r.origin, t))});
       r.rich = panel.value("_rich", false);
       r.icons = panel.value("_icons", false);
       r.pic = panel.value("_pic", "");
@@ -390,7 +605,7 @@ struct Music {
     } catch (...) {
     }
   }
-  void next(Id id) {
+  void next(Id id, bool manual = false) {
     auto& r = rooms.at(id);
     auto last = r.songs.front();
     if (r.songs.size() == 1 && settings(id).value("auto", false) &&
@@ -420,15 +635,93 @@ struct Music {
       }
     }
     r.songs.pop_front();
+    ++r.front_slot;
     if (r.songs.empty()) {
+      auto chat = r.origin;
       close(id);
+      if (manual) skipped(chat, track_name(last), nullptr);
       return;
     }
     try {
-      play(id);
+      play(id, 0, true, nullptr, manual ? track_name(last) : "");
     } catch (...) {
       close(id);
       throw;
+    }
+  }
+  // Check capture progress independently of the UI clock. A participant
+  // lookup also catches a lost Telegram source while local FFmpeg still runs.
+  void monitor(steady_clock::time_point now = steady_clock::now()) {
+    for (auto it = rooms.begin(); it != rooms.end();) {
+      auto& [id, r] = *it++;
+      if (r.paused || r.songs.empty() || now < r.check_at) continue;
+      r.check_at = now + 4s;
+      Id tick = -1;
+      try {
+        tick = voice->clock(id);
+      } catch (...) {
+        std::cerr << "[voice] capture clock unavailable\n";
+      }
+      if (tick >= 0 && tick != r.last_tick) {
+        r.last_tick = tick;
+        r.progress_at = now;
+      }
+      if (now >= r.remote_at) {
+        r.remote_at = now + 25s;
+        VoiceHealth state = VoiceHealth::unknown;
+        try {
+          state = voice->health(id);
+        } catch (...) {
+          std::cerr << "[voice] participant check unavailable\n";
+        }
+        if (state == VoiceHealth::missing) {
+          ++r.missed;
+          r.remote_at = now + 5s;
+        } else if (state != VoiceHealth::unknown) {
+          r.missed = 0;
+          if (state == VoiceHealth::muted && !r.muted) {
+            std::cerr << "[voice] assistant muted by Telegram\n";
+            try {
+              send(r.origin, tr(r.origin, "ui_voice"));
+            } catch (...) {
+            }
+          }
+          r.muted = state == VoiceHealth::muted;
+        }
+      }
+      bool stalled =
+          r.last_tick >= 0 && tick >= 0 && now - r.progress_at >= 12s;
+      if (r.muted || (!stalled && r.missed < 2)) continue;
+      Id chat = r.origin, room = id;
+      try {
+        if (r.recovered) throw std::runtime_error("no active call");
+        auto src = r.src;
+        auto pos = r.position();
+        int duration = r.songs.front().value("duration", 0);
+        if (stalled)
+          pos = std::max(
+              src.offset,
+              pos - int(std::chrono::duration<double>(now - r.progress_at)
+                            .count() *
+                        src.speed));
+        if (duration > 0) pos = std::min(duration - 1, pos);
+        src.offset = pos;
+        std::cerr << "[voice] "
+                  << (stalled ? "capture stalled" : "source missing")
+                  << ", rejoining at " << pos << "s\n";
+        voice->recover(id, src);
+        r.src = src;
+        r.since = steady_clock::now();
+        r.reset_clock();
+        r.recovered = true;
+        r.refresh = r.since;
+      } catch (const std::exception& e) {
+        close(room);
+        try {
+          report_failure(chat, e, "playback");
+        } catch (...) {
+        }
+      }
     }
   }
   void cleanup() {
@@ -462,15 +755,20 @@ struct Music {
         try {
           if (lost) {
             close(id);
-            send(chat, tr(chat, "vc_ended_title"));
+            send(chat,
+                 tr(chat, "vc_ended_title") + "\n" + tr(chat, "vc_ended_note"));
           } else
             next(id);
-        } catch (...) {
+        } catch (const std::exception& e) {
           close(id);
+          try {
+            report_failure(chat, e, "playback");
+          } catch (...) {
+          }
         }
       }
   }
-  void enqueue(Id id, Id chat, J track, bool force) {
+  void enqueue(Id id, Id chat, J track, bool force, Id* loading = nullptr) {
     auto& r = rooms[id];
     if (r.songs.size() >= 20) {
       send(chat, "Queue limit is 20.");
@@ -479,21 +777,83 @@ struct Music {
     bool start = r.songs.empty() || force;
 
     if (start) {
+      Id prior_origin = r.origin;
       r.origin = chat;
       r.songs.push_front(track);
+      --r.front_slot;
       try {
-        play(id);
+        play(id, 0, true, loading);
       } catch (...) {
         r.songs.pop_front();
+        ++r.front_slot;
+        r.origin = prior_origin;
         if (r.songs.empty()) close(id);
         throw;
       }
     } else {
       r.songs.push_back(track);
-      send(chat, tr(chat, "play_added_queue_title") + " #" +
-                     to_string(r.songs.size()) + "\n" +
-                     track.value("title", ""));
+      auto rows = track_rows(chat, track);
+      rows.push_back(rich::pair_row(tr(chat, "kv_pos"),
+                                    "#" + to_string(r.songs.size() - 1)));
+      auto body = J::array({rich::heading(tr(chat, "play_added_queue_title")),
+                            rich::table(rows)});
+      auto receipt = send(chat, summary(body), nullptr, "", body);
+      r.remember_notice(r.songs.size() - 1, chat, receipt);
+      if (loading && *loading) {
+        erase_message(chat, *loading);
+        *loading = 0;
+      }
     }
+  }
+  void report_failure(Id chat, const std::exception& e,
+                      string phase = "request", Id* loading = nullptr) {
+    string reason = e.what(), title = "generic_error_title", hint = "retry";
+    if (reason == "assistant needs group access" ||
+        reason == "channel mismatch") {
+      phase = "assistant";
+      hint = "access";
+    } else if (reason == "no active call" ||
+               reason.find("GROUPCALL_") != string::npos ||
+               reason.find("CHAT_ADMIN_REQUIRED") != string::npos) {
+      phase = "voice";
+      title = "vc_start_failed_title";
+      hint = "voice";
+    } else if (reason == "duration") {
+      hint = "length";
+    } else if (dynamic_cast<const cppgram::botapi105::TransportError*>(&e)) {
+      phase = "connection";
+    } else if (dynamic_cast<const cppgram::botapi105::ApiError*>(&e)) {
+      phase = "connection";
+    } else if (phase == "search" || reason == "bad query" ||
+               reason == "playlist unavailable") {
+      title = "play_search_failed_title";
+      hint = "search";
+    } else if (phase == "download" || reason == "download" ||
+               reason == "media tool" || reason == "HTTP failed" ||
+               reason == "media limit") {
+      phase = "download";
+      hint = "download";
+    }
+    std::cerr << "Request failed [" << phase << "/" << hint << "]";
+    if (auto err = dynamic_cast<const cppgram::botapi105::ApiError*>(&e))
+      std::cerr << " API " << err->code();
+    std::cerr << "\n";
+    auto label = phase == "assistant"    ? "help_btn_assistant"
+                 : phase == "voice"      ? "ui_playback"
+                 : phase == "connection" ? "ui_connection"
+                 : phase == "playback"   ? "ui_playback"
+                                         : "ui_request";
+    auto help =
+        hint == "access" || hint == "voice" ? "help help_assistant" : "help";
+    auto rows =
+        J::array({J::array({btn(tr(chat, "btn_help"), help)}),
+                  J::array({rich::button(tr(chat, "btn_close"), "closehelp",
+                                         "5778527486270770928", "danger")})});
+    auto note = tr(chat, "ui_" + hint);
+    J body = J::array(
+        {rich::heading(tr(chat, title)),
+         rich::table(J::array({rich::pair_row(tr(chat, label), note)}))});
+    finish_status(chat, loading, body, rows);
   }
   void handle(J m);
 };

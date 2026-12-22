@@ -156,21 +156,22 @@ class NtgEngine : public MediaEngine {
         [&](ntg_async_struct f) {
           return ntg_time(h_, chat, NTG_STREAM_CAPTURE, t.get(), f);
         },
-        60, t);
+        3, t);
     return *t;
   }
 
  private:
   static void stream_end_thunk(uintptr_t, int64_t chat,
                                ntg_stream_type_enum type,
-                               ntg_stream_device_enum, void* ud) {
-    if (type != NTG_STREAM_AUDIO) return;
+                               ntg_stream_device_enum device, void* ud) {
+    if (type != NTG_STREAM_AUDIO || device != NTG_STREAM_MICROPHONE) return;
     auto* self = static_cast<NtgEngine*>(ud);
     if (self->on_stream_end) self->on_stream_end(chat);
   }
   static void conn_thunk(uintptr_t, int64_t chat, ntg_network_info_struct info,
                          void* ud) {
     auto* self = static_cast<NtgEngine*>(ud);
+    if (info.kind != NTG_KIND_NORMAL) return;
     bool was_connected;
     {
       std::lock_guard<std::mutex> lk(self->mu_);

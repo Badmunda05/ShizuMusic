@@ -18,10 +18,16 @@ inline string tempo(double speed) {
   if (speed > 2) return "atempo=2,atempo=" + std::to_string(speed / 2);
   return "atempo=" + std::to_string(speed);
 }
+enum class VoiceHealth { ok, missing, muted, unknown };
 struct Voice {
   virtual ~Voice() = default;
   virtual void play(Id, const Source&, const string& username,
                     const string& invite) = 0;
+  virtual Id clock(Id) { return -1; }
+  virtual VoiceHealth health(Id) { return VoiceHealth::unknown; }
+  virtual void recover(Id, const Source&) {
+    throw std::runtime_error("no active call");
+  }
   virtual void stop(Id) = 0;
   virtual void pause(Id, bool) = 0;
   std::function<void(Id, bool)> ended;

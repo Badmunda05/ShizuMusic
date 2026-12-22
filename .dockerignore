@@ -5,6 +5,7 @@
 !src/
 !native/
 !lang/
+!assets/
 !tests/
 !LICENSE
 !NOTICE.md
