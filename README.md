@@ -2,7 +2,7 @@
 
 Telegram group voice chat music bot in C++20. CppGram 2.0.0 handles Bot API updates and MTProto group calls. NTgCalls 2.1.0 handles WebRTC. FFmpeg supplies audio and video.
 
-This is the native development branch. The [Python version](https://github.com/Badmunda05/ShizuMusic/tree/Bad) remains on `Bad`. The two versions use different session formats and settings stores. Run only one polling instance per bot token.
+This is the native development branch. The [Python version](https://github.com/Badmunda05/ShizuMusic/tree/Bad) remains on `Bad`. The two versions use different Telegram session formats. Run only one polling instance per bot token.
 
 ## Before you build
 
@@ -48,15 +48,29 @@ Edit your own local copy of `config.example`. The native launcher reads `.env` a
 | API_ID, API_HASH | Telegram application credentials for the assistant |
 | CPPGRAM_SESSION | Path to an existing CppGram user session owned by the process user, mode 600 |
 | STRING_SESSION | Alternative CppGram user session, takes precedence over the file. Pyrogram strings are incompatible |
-| MONGO_DB_URL | Optional MongoDB URI. Uses ShizuMusic.cppgram_v1. Otherwise settings and playlists are written to data/state.json |
+| MONGO_DB_URL | Optional MongoDB URI. Leave empty for local data/state.json |
 | API_URL, API_KEY | Optional Shizu download provider. yt-dlp handles search and fallback downloads |
 | AUTOPLAY_API_URL, AUTOPLAY_API_KEY | Optional related-track provider |
 | USE_COOKIES | Set to true to use a local cookies/youtube.txt file |
+| MONGO_LAYOUT | python for the original ShizuMusic collections or snapshot for the earlier C++ cppgram_v1 document |
+| RICH_MESSAGES | true enables CppGram sendRichMessage and editable player panels. false uses plain messages and inline keyboards |
+| CUSTOM_EMOJI | Set to false to disable custom emoji in rich messages |
+| OWNER_USER | Optional public owner username for the private start menu |
 | PORT | HTTP liveness endpoint, default 10000 |
 
 ## Moving from the Python branch
 
-Stop the previous bot and back up the database first. To copy existing MongoDB settings on first startup, set `IMPORT_PYTHON_STATE=true` and supply the same `MONGO_DB_URL`. This reads supported playlists, language, channels, block lists, effects, thumbnails, autoplay, logger, play counts and served chats into a new document. The import skips an existing native snapshot and never writes to Python collections. Invalid tracks abort the import. The native snapshot must fit in one MongoDB document (under 16 MiB). Leave the option disabled for a fresh deployment.
+Back up MongoDB and stop the previous instance first. Use a **separate test database server** for your first run. The database name is ShizuMusic. The native bot reads settings on startup and writes changes directly to the selected layout. Do not run two writers against the same records.
+
+- **Python collections** are the default with MongoDB. Supported collections are served_chats, served_users, broadcast, blocked_users, blocked_groups, banned_chats (read only), chat_lang, thumbnail_mode, channel_links, autoplay, chat_effects, bot_settings, play_stats and playlists. Invalid records can abort startup. Playlist entries need a YouTube video ID in the URL and a duration of 1–1800 seconds. No session data is imported.
+- **Existing C++ deployments** that use the single cppgram_v1 document should set `MONGO_LAYOUT=snapshot` before starting. The previous snapshot remains separate. Switching layouts does not copy or merge data.
+- **Local storage** needs no MongoDB. Keep the data directory on a persistent volume. For a build without the MongoDB driver set `SHIZU_MONGO=OFF`.
+
+## Player and AutoPlay
+
+The private start menu links to support, updates, source, language and help. The rich player combines the thumbnail, progress button, pause, resume, skip, end, AutoPlay, thumbnail switch, seek, queue, clear and close. Progress refreshes every 15 seconds during polling. An explicit Telegram format rejection triggers a retry without premium icons, then without the image, then with a standard keyboard. To test fallback deliberately, set `RICH_MESSAGES=false`.
+
+Use `/autoplay on`, `/autoplay language punjabi` and `/autoplay mood party`. The bot buffers up to five recommendations per active room, excludes the last 80 video IDs and gives manually queued tracks priority. One background media download runs at a time. Recommendations use AUTOPLAY_API_URL first when the key is set. Language and mood guide the yt-dlp fallback search. Active queues, recommendation buffers and history reset when the room closes.
 
 ## First voice chat
 
@@ -89,6 +103,6 @@ ctest --test-dir build -V
 
 The offline build exercises command handling with a simulated Telegram transport and tests NTgCalls creation and teardown with the native library. Run the normal build afterwards to produce the bot. Live voice, hosting and provider behavior require separate testing.
 
-English, Hindi and Punjabi catalogues are included. The native bot uses Bot API messages and inline controls. The bot prefetches one upcoming track at a time. Nextgram-specific layouts and provider-specific Python deployment files are outside this port. Active queues are in memory.
+English, Hindi and Punjabi catalogues are included. Some status text is still in English. The C++ version uses native Telegram rich blocks. Exact styling depends on the Telegram client and bot permissions. Use Linux or Docker Compose for this branch.
 
 See [LICENSE](LICENSE) and [source credits](NOTICE.md).
