@@ -7,12 +7,12 @@ This is the native development branch. The [Python version](https://github.com/B
 ## Before you build
 
 - Use Linux or WSL2 on x86-64 or ARM64. The reference environment is Debian 13 with CMake, GCC and Mbed TLS 3.6.
-- Obtain the private **cppgram-2.0.0-source.zip** release asset from the project maintainer. The generated GitHub source archive has a different checksum. Put the asset next to the ShizuMusic checkout. The build verifies its SHA-256 and downloads the pinned NTgCalls archive. The first CppGram configure also retrieves two checksum-verified schema inputs.
+- Use [cppgram-2.0.0-20261231-source.zip](https://github.com/Badmunda05/cppgram/releases/download/v2.0.0/cppgram-2.0.0-20261231-source.zip) from the 31 December update (CppGram commit `38fe829`). The original undated ZIP and GitHub's automatic archives have different contents. The build checks SHA-256 before extraction and keeps the old SDK directory intact. The first full build also needs the two pinned schema downloads.
 - Have a bot token and an already signed-in Telegram assistant account available locally. The bot receives commands. The assistant joins the call. Use a dedicated account and keep its session private.
 
 ## Docker Compose
 
-With Docker BuildKit and Compose v2, run these commands in the checkout.
+Place the dated archive next to the checkout or export `CPPGRAM_ZIP` with its absolute path. With Docker BuildKit and Compose v2, run these commands in the checkout.
 
 ```sh
 cp -n config.example .env
@@ -26,17 +26,21 @@ Use a CppGram-format `STRING_SESSION` for the default Compose configuration. The
 
 ## Native build
 
+Run `bash build-zip.sh` with GitHub CLI signed in to an account with CppGram access. The script checks the parent directory and `vendor/` before downloading. Alternatively, pass the dated ZIP path as the first argument. Stop the old bot before rebuilding. Keep your existing `.env` and session private.
+
 ```sh
 sudo apt-get update
 sudo apt-get install -y build-essential cmake ninja-build curl ca-certificates unzip pkg-config python3 libcurl4-openssl-dev libmbedtls-dev zlib1g-dev libsqlite3-dev libsodium-dev nlohmann-json3-dev libmongoc-dev ffmpeg yt-dlp speedtest-cli
-JOBS=1 bash build-zip.sh ../cppgram-2.0.0-source.zip
+JOBS=1 bash build-zip.sh
 cp -n config.example .env
 chmod 600 .env
 nano .env
 bash run.sh
 ```
 
-On WSL, a ZIP under `D:\newupdate` is accessible at `/mnt/d/newupdate/cppgram-2.0.0-source.zip`. To reuse an extracted kit, run `CPPGRAM_DIR=/absolute/path/to/cppgram-2.0.0 bash build.sh`. To reuse an extracted NTgCalls release, set `NTG_DIR` to the directory containing `include/` and `lib/`.
+On WSL, a ZIP under `D:\newupdate` is accessible at `/mnt/d/newupdate/cppgram-2.0.0-20261231-source.zip`. To reuse an extracted kit, run `CPPGRAM_DIR=/absolute/path/to/cppgram-2.0.0 bash build.sh`. To reuse an extracted NTgCalls release, set `NTG_DIR` to the directory containing `include/` and `lib/`.
+
+The Bot API client retries a Telegram 429 once when the requested delay fits a one-second budget. Polling keeps its own backoff, and long cleanup waits stay in the deferred deletion queue.
 
 ## Configuration
 
@@ -102,7 +106,7 @@ The optional /tgm command uploads the replied file to a public file host. Use it
 ## Verification and differences
 
 ```sh
-SHIZU_OFFLINE_ONLY=ON bash build-zip.sh ../cppgram-2.0.0-source.zip
+SHIZU_OFFLINE_ONLY=ON bash build-zip.sh
 ctest --test-dir build -V
 ```
 

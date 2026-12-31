@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !build.sh
+!build-zip.sh
 !CMakeLists.txt
 !src/
 !native/

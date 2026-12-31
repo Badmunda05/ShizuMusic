@@ -48,8 +48,7 @@ int main() {
     std::signal(SIGINT, quit);
     if (curl_global_init(CURL_GLOBAL_DEFAULT)) return 1;
     auto base_url = render_host::base_url();
-    cppgram::botapi105::ClientConfig opt;
-    opt.token = env("BOT_TOKEN");
+    auto opt = telegram_config(env("BOT_TOKEN"));
     Api api(opt, std::make_shared<shizu::TelegramHttp>());
     auto me = api.call("getMe", J::object(), {});
     Store db("data/state.json");
@@ -74,7 +73,7 @@ int main() {
     } catch (...) {
       std::cerr << "Command menu unavailable\n";
     }
-    std::cout << "ShizuMusic [cleanup v8] running as @" << app.username << std::endl;
+    std::cout << "ShizuMusic [CppGram 2.0.0 · 20261231] running as @" << app.username << std::endl;
     Id offset = 0;
     int failures = 0;
     bool fatal = false;

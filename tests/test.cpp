@@ -9,6 +9,7 @@ struct Fake : cppgram::botapi105::HttpTransport {
   Id response_id = 8;
   bool deny = false;
   int throttle = 0;
+  int short_waits = 0;
   std::vector<J> drafts;
   int uploads = 0;
   std::vector<J> rich_sends;
@@ -32,6 +33,10 @@ struct Fake : cppgram::botapi105::HttpTransport {
       last = J::parse(req.json_body);
     sent++;
     method = req.url.substr(req.url.rfind('/') + 1);
+    if (short_waits > 0) {
+      --short_waits;
+      return {429, R"({"ok":false,"error_code":429,"description":"Too Many Requests","parameters":{"retry_after":1}})"};
+    }
     if (method == "deleteMessage" || method == "deleteMessages") {
       if (throttle > 0) {
         --throttle;
@@ -106,8 +111,7 @@ int main() {
   string path = (dir / "db.json").string();
   Store db(path);
   auto fake = std::make_shared<Fake>();
-  cppgram::botapi105::ClientConfig cfg;
-  cfg.token = "123:offline";
+  auto cfg = telegram_config("123:offline");
   Api api(cfg, fake);
   auto v = std::make_unique<TestVoice>();
   auto* voice = v.get();
@@ -117,6 +121,19 @@ int main() {
     if (!ok) throw std::runtime_error("failed test " + to_string(count + 1));
     ++count;
   };
+  {
+    auto mock = std::make_shared<Fake>();
+    Api client(cfg, mock);
+    mock->short_waits = 1;
+    check(client.call("getMe", J::object(), {}).at("id") == 1 && mock->sent == 2);
+    mock->short_waits = 1;
+    try {
+      client.call("getUpdates", J::object(), {});
+      check(false);
+    } catch (const cppgram::botapi105::ApiError& e) {
+      check(e.code() == 429 && mock->sent == 3);
+    }
+  }
   auto cmd = [&](string t, int uid = 1) {
     bot.handle(
         {{"chat", {{"id", -5}}}, {"from", {{"id", uid}}}, {"text", "/" + t}});

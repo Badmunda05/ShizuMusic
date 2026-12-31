@@ -2,7 +2,18 @@
 #include <algorithm>
 #include <string>
 
+#include "cppgram/botapi105/client.h"
 #include "cppgram/botapi105/errors.h"
+
+// Keep the single polling loop responsive. Longer waits stay with the
+// operation-specific handlers (notably deferred message cleanup).
+inline cppgram::botapi105::ClientConfig telegram_config(std::string token) {
+  cppgram::botapi105::ClientConfig config;
+  config.token = std::move(token);
+  config.flood_wait = cppgram::botapi105::FloodWaitPolicy{2, std::chrono::seconds{1}};
+  return config;
+}
+
 struct PollRetry {
   int seconds;
   std::string reason;

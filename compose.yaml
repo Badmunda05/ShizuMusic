@@ -11,6 +11,6 @@ services:
     cap_drop: [ALL]
 secrets:
   cppgram:
-    file: ${CPPGRAM_ZIP:-../cppgram-2.0.0-source.zip}
+    file: ${CPPGRAM_ZIP:-../cppgram-2.0.0-20261231-source.zip}
 volumes:
   state:

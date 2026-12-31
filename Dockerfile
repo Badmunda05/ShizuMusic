@@ -5,9 +5,7 @@ WORKDIR /src
 COPY . .
 ARG JOBS=1
 RUN --mount=type=secret,id=cppgram,required=true \
-    echo "133429f3474ecd90e2fec0961a3613a0b6fe1ba363bba2e03f73683f1f381f33  /run/secrets/cppgram" | sha256sum -c - && \
-    unzip -q /run/secrets/cppgram -d /tmp && \
-    CPPGRAM_DIR=/tmp/cppgram-2.0.0 bash build.sh && rm -rf /tmp/cppgram-2.0.0
+    bash build-zip.sh /run/secrets/cppgram
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libcurl4t64 libmbedcrypto16 libsqlite3-0 libsodium23 libmongoc-1.0-0t64 ffmpeg yt-dlp speedtest-cli && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
