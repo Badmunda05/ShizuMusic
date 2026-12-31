@@ -1,0 +1,16 @@
+CPP_COMPILER=gcc
+CPP_STANDARD=20
+CPP_BUILD_SYSTEM=cmake
+CPP_BUILD_TYPE=MinSizeRel
+CPP_CMAKE_ARGS=-DSHIZU_HEROKU=ON
+CPP_CMAKE_TARGETS=shizumusic
+CPP_CMAKE_INSTALL=0
+CPP_JOBS=2
+CPP_DEPS=zlib,sqlite3,curl,nlohmann-json,mongoc,ffmpeg-cli,ntgcalls
+CPP_APT_PACKAGES=libsodium-dev,unzip,yt-dlp,python3
+NTGCALLS_URL=https://github.com/pytgcalls/ntgcalls/releases/download/v2.1.0/ntgcalls.linux-x86_64-shared_libs.zip
+NTGCALLS_SHA256=6e5904109dfe1cf95bf25f11bd0cbb20c4ecb16666ea60a65fe01e4ce6405ab4
+CPP_EXECUTABLE=shizumusic
+CPP_PROCESS_TYPE=worker
+CPP_LAUNCH_MODE=supervise
+CPP_BUNDLE_LIBS=1

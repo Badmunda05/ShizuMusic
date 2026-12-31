@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+test -x build/shizumusic
+mkdir -p data downloads
+# Leave the executable and the buildpack-managed shared libraries in the slug.
+if [[ -d build/heroku-deps/cppgram-2.0.0 ]]; then
+  mkdir -p licenses/cppgram
+  cp -r build/heroku-deps/cppgram-2.0.0/{LICENSE,NOTICE,LICENSES} licenses/cppgram/
+  cp build/heroku-deps/mbedtls-3.6.8/LICENSE licenses/mbedtls-LICENSE
+  rm -rf build/heroku-deps
+fi

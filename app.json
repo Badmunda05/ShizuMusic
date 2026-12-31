@@ -1,0 +1,99 @@
+{
+  "name": "ShizuMusic",
+  "description": "C++20 Telegram voice chat bot using CppGram, NTgCalls and FFmpeg",
+  "repository": "https://github.com/Badmunda05/ShizuMusic/tree/master",
+  "stack": "heroku-24",
+  "buildpacks": [
+    {
+      "url": "https://github.com/Badmunda05/heroku-buildpack-cpp.git#main"
+    }
+  ],
+  "formation": {
+    "worker": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
+  "env": {
+    "API_ID": {
+      "description": "Telegram API ID",
+      "required": true
+    },
+    "API_HASH": {
+      "description": "Telegram API hash",
+      "required": true
+    },
+    "BOT_TOKEN": {
+      "description": "Telegram bot token from BotFather",
+      "required": true
+    },
+    "STRING_SESSION": {
+      "description": "Signed-in CppGram user session for the voice assistant",
+      "required": true
+    },
+    "OWNER_ID": {
+      "description": "Numeric Telegram owner ID",
+      "required": true
+    },
+    "MONGO_DB_URL": {
+      "description": "MongoDB URI for persistent state",
+      "required": false
+    },
+    "OWNER_USER": {
+      "description": "Owner username without @",
+      "required": false
+    },
+    "LOGGER_ID": {
+      "description": "Telegram log chat ID",
+      "required": false
+    },
+    "API_URL": {
+      "description": "Media provider base URL",
+      "required": false
+    },
+    "API_KEY": {
+      "description": "Media provider key",
+      "required": false
+    },
+    "AUTOPLAY_API_URL": {
+      "description": "AutoPlay provider base URL",
+      "required": false
+    },
+    "AUTOPLAY_API_KEY": {
+      "description": "AutoPlay provider key",
+      "required": false
+    },
+    "CPPGRAM_SESSION_PASSPHRASE": {
+      "description": "Only for an encrypted CppGram session",
+      "required": false
+    },
+    "BOT_NAME": {
+      "value": "Shizu Music",
+      "required": false
+    },
+    "UPDATES_CHANNEL": {
+      "value": "PBX_UPDATE",
+      "required": false
+    },
+    "SUPPORT_GROUP": {
+      "value": "PBXCHATS",
+      "required": false
+    },
+    "RICH_MESSAGES": {
+      "value": "true",
+      "required": false
+    },
+    "CUSTOM_EMOJI": {
+      "value": "true",
+      "required": false
+    },
+    "START_IMG_URL": {
+      "value": "https://files.catbox.moe/jgt2vm.png",
+      "required": false
+    },
+    "PING_IMG_URL": {
+      "value": "https://files.catbox.moe/ddzvc0.jpg",
+      "required": false
+    }
+  }
+}
