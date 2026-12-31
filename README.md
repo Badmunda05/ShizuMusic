@@ -1,79 +1,91 @@
-# ShizuMusic
+# 🎵 ShizuMusic
 
-Telegram group voice chat music bot in C++20. CppGram 2.0.0 handles Bot API updates and MTProto group calls. NTgCalls 2.1.0 handles WebRTC. FFmpeg supplies audio and video.
+<div align="center">
 
-This is the native development branch. The [Python version](https://github.com/Badmunda05/ShizuMusic/tree/Bad) remains on `Bad`. The two versions use different Telegram session formats. Run only one polling instance per bot token.
+<img src="https://files.catbox.moe/f084wg.png" alt="ShizuMusic" width="100%">
 
-## Before you build
+**Play music and video in Telegram group voice chats with ShizuMusic for C++20.**
 
-- Use Linux or WSL2 on x86-64 or ARM64. The reference environment is Debian 13 with CMake, GCC and Mbed TLS 3.6.
-- Use [cppgram-2.0.0-20261231-source.zip](https://github.com/Badmunda05/cppgram/releases/download/v2.0.0/cppgram-2.0.0-20261231-source.zip) from the 31 December update (CppGram commit `38fe829`). The original undated ZIP and GitHub's automatic archives have different contents. The build checks SHA-256 before extraction and keeps the old SDK directory intact. The first full build also needs the two pinned schema downloads.
-- Have a bot token and an already signed-in Telegram assistant account available locally. The bot receives commands. The assistant joins the call. Use a dedicated account and keep its session private.
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)](CMakeLists.txt)
+[![CppGram](https://img.shields.io/badge/CppGram-2.0.0-0088CC?style=flat-square)](https://github.com/Badmunda05/cppgram)
+[![NTgCalls](https://img.shields.io/badge/NTgCalls-2.1.0-6A5ACD?style=flat-square)](https://github.com/pytgcalls/ntgcalls)
+[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-## Docker image and Compose
+[Setup](#setup) · [Deploy](#deploy) · [Commands](#commands) · [Support](#support) · [Python edition](https://github.com/Badmunda05/ShizuMusic/tree/Bad)
 
-Place the dated ZIP in `vendor/` or next to the checkout. Build a local Linux amd64 image with Docker Buildx. You can also pass the ZIP path as the first argument or set `CPPGRAM_ZIP`.
+</div>
 
-```sh
-bash docker-build.sh
+---
+
+## ✨ Features
+
+- 🎧 **Voice chats** • Stream audio with `/play` or video with `/vplay`. CppGram handles Telegram updates and calls, NTgCalls handles WebRTC, and FFmpeg prepares the media.
+- 🎛️ **Live player** • Pause, skip, seek or switch thumbnails from the player. The progress indicator refreshes every 15 seconds during polling.
+- 🔁 **AutoPlay** • Choose a language and mood. Songs added by listeners take priority over recommendations.
+- 📚 **Playlists** • Save tracks and play them again. Use local storage or MongoDB.
+- 🌐 **Languages** • English, Hindi and Punjabi are included. Some status messages remain in English.
+
+<details>
+<summary><strong>Rich messages and AutoPlay settings</strong></summary>
+
+Set `RICH_MESSAGES=true` for editable panels and `CUSTOM_EMOJI=true` for custom emoji. If Telegram rejects the format, the bot retries without premium icons, then without the image, then with a standard keyboard. Set `RICH_MESSAGES=false` for plain messages.
+
+```text
+/autoplay on
+/autoplay language punjabi
+/autoplay mood party
 ```
 
-The script splits the archive into four temporary BuildKit secrets below the 500 KiB limit. The builder reassembles them in memory and verifies the pinned checksum before extraction. Keep the image and build cache private. Rebuild with this script after source changes. Compose runs the local image without pulling it.
+The bot buffers up to five recommendations per active room, excludes the last 80 video IDs and gives manually queued tracks priority. One background media download runs at a time. Recommendations use AUTOPLAY_API_URL first when the key is set. Language and mood guide the yt-dlp fallback search. Active queues, recommendation buffers and history reset when the room closes.
 
-For local testing with Docker Compose v2, set a CppGram-format `STRING_SESSION` and stop any existing bot instance first.
+</details>
 
-```sh
-cp -n config.example .env
-chmod 600 .env
-nano .env
-docker compose up -d
-docker compose logs -f music
+<a id="setup"></a>
+
+## 🔑 Setup
+
+Use `master` for C++ and [`Bad`](https://github.com/Badmunda05/ShizuMusic/tree/Bad) for Python. Stop any other bot using the same token before starting this one.
+
+| Setting | What to provide |
+| --- | --- |
+| `BOT_TOKEN` | A token from [@BotFather](https://t.me/BotFather) |
+| `OWNER_ID` | Your numeric Telegram user ID |
+| `API_ID`, `API_HASH` | Telegram app credentials for the assistant |
+| `STRING_SESSION` | A signed-in **CppGram** user session. Pyrogram strings are incompatible. |
+
+The bot receives commands and the assistant joins calls. On Linux you can use `CPPGRAM_SESSION` instead, pointing to an existing session file owned by the process user with mode `600`. If both are set, the string takes precedence.
+
+> [!IMPORTANT]
+> Keep tokens, API keys, database URLs and sessions private. Use your host’s environment settings or a local `.env` based on [config.example](config.example). The native launcher reads shell assignments, so single-quote values containing punctuation.
+
+### ⚡ Shizu YT API
+
+For API downloads, get a key from [@ShizuApiBot](https://t.me/ShizuApiBot) and set these values in your environment. The bot uses yt-dlp for search and fallback downloads.
+
+```dotenv
+API_URL=https://api.shizu.live
+API_KEY=YOUR_SHIZU_API_KEY
 ```
 
-## Native build
-
-Run `bash build-zip.sh` with GitHub CLI signed in to an account with CppGram access. The script checks the parent directory and `vendor/` before downloading. Alternatively, pass the dated ZIP path as the first argument. Stop the old bot before rebuilding. Keep your existing `.env` and session private.
-
-```sh
-sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build curl ca-certificates unzip pkg-config python3 libcurl4-openssl-dev libmbedtls-dev zlib1g-dev libsqlite3-dev libsodium-dev nlohmann-json3-dev libmongoc-dev ffmpeg yt-dlp speedtest-cli
-JOBS=1 bash build-zip.sh
-cp -n config.example .env
-chmod 600 .env
-nano .env
-bash run.sh
-```
-
-On WSL, a ZIP under `D:\newupdate` is accessible at `/mnt/d/newupdate/cppgram-2.0.0-20261231-source.zip`. To reuse an extracted kit, run `CPPGRAM_DIR=/absolute/path/to/cppgram-2.0.0 bash build.sh`. To reuse an extracted NTgCalls release, set `NTG_DIR` to the directory containing `include/` and `lib/`.
-
-The Bot API client retries a Telegram 429 once when the requested delay fits a one-second budget. Polling keeps its own backoff, and long cleanup waits stay in the deferred deletion queue.
-
-## Configuration
-
-Edit your own local copy of `config.example`. The native launcher reads `.env` as shell assignments. Use single quotes for values containing punctuation. Never share a populated configuration.
+<details>
+<summary><strong>Optional environment variables</strong></summary>
 
 | Variable | Purpose |
 | --- | --- |
-| BOT_TOKEN, OWNER_ID | BotFather token and the numeric Telegram ID of the operator |
-| API_ID, API_HASH | Telegram application credentials for the assistant |
-| CPPGRAM_SESSION | Path to an existing CppGram user session owned by the process user, mode 600 |
-| STRING_SESSION | Alternative CppGram user session, takes precedence over the file. Pyrogram strings are incompatible |
-| MONGO_DB_URL | Optional MongoDB URI. Leave empty for local data/state.json |
-| API_URL, API_KEY | Optional Shizu download provider. yt-dlp handles search and fallback downloads |
-| AUTOPLAY_API_URL, AUTOPLAY_API_KEY | Optional related-track provider |
-| USE_COOKIES | Set to true to use a local cookies/youtube.txt file |
-| MONGO_LAYOUT | python for the original ShizuMusic collections or snapshot for the earlier C++ cppgram_v1 document |
-| RICH_MESSAGES | true enables CppGram sendRichMessage and editable player panels. false uses plain messages and inline keyboards |
-| CUSTOM_EMOJI | Set to false to disable custom emoji in rich messages |
-| OWNER_USER | Optional public owner username for the private start menu |
-| PORT | HTTP liveness endpoint, default 10000 |
-| RENDER_BASE_URL | Optional HTTPS origin of this service, entered manually |
+| `AUTOPLAY_API_URL`, `AUTOPLAY_API_KEY` | Related-track provider |
+| `USE_COOKIES` | Set to `true` to use a local `cookies/youtube.txt` |
+| `MONGO_DB_URL` | MongoDB connection URI. Leave blank to use `data/state.json` |
+| `MONGO_LAYOUT` | `python` for the original collections or `snapshot` for older C++ deployments |
+| `RICH_MESSAGES`, `CUSTOM_EMOJI` | Enable rich panels and custom emoji independently |
+| `BOT_NAME`, `OWNER_USER` | Bot display name and public owner username |
+| `SUPPORT_GROUP`, `UPDATES_CHANNEL` | Telegram community links |
+| `PORT` | HTTP health endpoint port, default `10000` |
+| `RENDER_BASE_URL` | Optional public HTTPS address of your Render service |
 
-## Render health checks
+</details>
 
-After deploying the updated executable, set `RENDER_BASE_URL` under Environment to the public address of your own service, e.g. `https://your-service.onrender.com`. Save and restart. Leave the variable unset locally. The bot uses the existing HTTP listener on PORT and sends a GET to its root every 300 seconds with a 10-second timeout. Failures are logged without the URL and do not stop polling. This timer cannot wake a sleeping instance or guarantee uptime. The Docker build still requires the private CppGram source archive.
-
-## Moving from the Python branch
+<details>
+<summary><strong>Moving from Python or an older C++ deployment</strong></summary>
 
 Back up MongoDB and stop the previous instance first. Use a **separate test database server** for your first run. The database name is ShizuMusic. The native bot reads settings on startup and writes changes directly to the selected layout. Do not run two writers against the same records.
 
@@ -81,13 +93,82 @@ Back up MongoDB and stop the previous instance first. Use a **separate test data
 - **Existing C++ deployments** that use the single cppgram_v1 document should set `MONGO_LAYOUT=snapshot` before starting. The previous snapshot remains separate. Switching layouts does not copy or merge data.
 - **Local storage** needs no MongoDB. Keep the data directory on a persistent volume. For a build without the MongoDB driver set `SHIZU_MONGO=OFF`.
 
-## Player and AutoPlay
+</details>
 
-The private start menu links to support, updates, source, language and help. The rich player combines the thumbnail, progress button, pause, resume, skip, end, AutoPlay, thumbnail switch, seek, queue, clear and close. Progress refreshes every 15 seconds during polling. An explicit Telegram format rejection triggers a retry without premium icons, then without the image, then with a standard keyboard. To test fallback deliberately, set `RICH_MESSAGES=false`.
+<a id="deploy"></a>
 
-Use `/autoplay on`, `/autoplay language punjabi` and `/autoplay mood party`. The bot buffers up to five recommendations per active room, excludes the last 80 video IDs and gives manually queued tracks priority. One background media download runs at a time. Recommendations use AUTOPLAY_API_URL first when the key is set. Language and mood guide the yt-dlp fallback search. Active queues, recommendation buffers and history reset when the room closes.
+## 🚀 Deploy
 
-## First voice chat
+| Platform | Start here |
+| --- | --- |
+| Render | [Image configuration](render.yaml) · Uses a prebuilt Docker image |
+| Heroku | [App settings](app.json) · One Basic worker with the [C++ buildpack](https://github.com/Badmunda05/heroku-buildpack-cpp) |
+| Linux or WSL2 | Build from source on x86-64 or ARM64 |
+| Docker Compose | Build a local Linux amd64 image with Buildx |
+
+<details>
+<summary><strong>☁️ Render · existing image</strong></summary>
+
+Create a web service from `docker.io/badmunda05/shizumusic:latest`. If the image is private, supply Docker Hub credentials. Add the settings above, use `PORT=10000` and set the health check path to `/`.
+
+After deployment, you can set `RENDER_BASE_URL` under Environment to the public address of your own service, e.g. `https://your-service.onrender.com`. Save and restart. Leave the variable unset locally. The bot uses the existing HTTP listener on PORT and sends a GET to its root every 300 seconds with a 10-second timeout. Failures are logged without the URL and do not stop polling. This timer cannot wake a sleeping instance or guarantee uptime.
+
+</details>
+
+<details>
+<summary><strong>🟣 Heroku · C++ worker</strong></summary>
+
+Use the [master branch template](https://heroku.com/deploy?template=https://github.com/Badmunda05/ShizuMusic/tree/master) and enter the required settings. Review the Basic worker cost before deploying. The [Procfile](Procfile) starts one worker. [CMake](cmake/Heroku.cmake) downloads and verifies the SDK during the build. Live deployment still needs verification.
+
+</details>
+
+### 🖥️ Build from source
+
+With Git and curl installed, clone the C++ branch and download the [dated CppGram SDK](https://github.com/Badmunda05/cppgram/releases/download/v2.0.0/cppgram-2.0.0-20261231-source.zip). The build scripts verify its SHA-256 before extraction. GitHub’s automatic source archives and the older undated ZIP have different contents.
+
+```sh
+git clone --branch master --single-branch https://github.com/Badmunda05/ShizuMusic.git
+cd ShizuMusic
+mkdir -p vendor
+curl -fL --retry 3 -o vendor/cppgram-2.0.0-20261231-source.zip \
+  https://github.com/Badmunda05/cppgram/releases/download/v2.0.0/cppgram-2.0.0-20261231-source.zip
+cp -n config.example .env
+chmod 600 .env
+nano .env
+```
+
+<details>
+<summary><strong>Linux or WSL2 · native build</strong></summary>
+
+The reference environment is Debian 13 with GCC, CMake and Mbed TLS 3.6. The first full build also needs two pinned schema downloads.
+
+```sh
+sudo apt-get update
+sudo apt-get install -y build-essential cmake ninja-build curl ca-certificates unzip pkg-config python3 libcurl4-openssl-dev libmbedtls-dev zlib1g-dev libsqlite3-dev libsodium-dev nlohmann-json3-dev libmongoc-dev ffmpeg yt-dlp speedtest-cli
+JOBS=1 bash build-zip.sh vendor/cppgram-2.0.0-20261231-source.zip
+bash run.sh
+```
+
+On WSL, a ZIP under `D:\newupdate` is accessible at `/mnt/d/newupdate/cppgram-2.0.0-20261231-source.zip`. To reuse an extracted kit, run `CPPGRAM_DIR=/absolute/path/to/cppgram-2.0.0 bash build.sh`. To reuse an extracted NTgCalls release, set `NTG_DIR` to the directory containing `include/` and `lib/`.
+
+</details>
+
+<details>
+<summary><strong>Docker Buildx and Compose v2</strong></summary>
+
+Use `STRING_SESSION` in `.env`. Run these commands from the checkout.
+
+```sh
+bash docker-build.sh
+docker compose up -d
+docker compose logs -f music
+```
+
+The build script passes the ZIP in four temporary BuildKit secrets to stay below the 500 KiB limit per secret. You can also pass the ZIP path as an argument or set `CPPGRAM_ZIP`. Compose runs the local image without pulling it. Rebuild after source changes.
+
+</details>
+
+## 🎙️ First voice chat
 
 Add the bot and assistant to a test group. Grant the bot the permissions it needs to check membership and invite the assistant. Start a voice chat and allow the assistant to speak. To let the assistant create calls, grant it Manage Video Chats.
 
@@ -96,20 +177,23 @@ Add the bot and assistant to a test group. Grant the bot the permissions it need
 3. Add a second song, check `/queue`, then try `/pause`, `/resume`, `/skip` and `/stop`.
 4. Try `/vplay` and verify both video and sound. Confirm the assistant leaves after playback.
 
-## Commands
+<a id="commands"></a>
+
+## 🎧 Commands
 
 | Area | Commands |
 | --- | --- |
-| Playback | /play /vplay /playforce /vplayforce /queue /pause /resume /skip /clear /stop |
-| Controls | /seek /seekback /speed /speedreset /bass /bassoff /effects /autoplay /thumbnail |
-| Playlists | /pcreate /padd /pview /pplay /premove /pdelete |
-| Channels | /addchannel /delchannel /cplay /cvplay /cstop |
-| Settings | /language /id /repo /ping /help |
-| Operator | /stats /logger /broadcast /blocklist /gblock /gunblock /ublock /uunblock |
+| Playback | `/play` `/vplay` `/playforce` `/vplayforce` `/queue` `/pause` `/resume` `/skip` `/clear` `/stop` |
+| Controls | `/seek` `/seekback` `/speed` `/speedreset` `/bass` `/bassoff` `/effects` `/autoplay` `/thumbnail` |
+| Playlists | `/pcreate` `/padd` `/pview` `/pplay` `/premove` `/pdelete` |
+| Channels | `/addchannel` `/delchannel` `/cplay` `/cvplay` `/cstop` |
+| Settings | `/language` `/id` `/repo` `/ping` `/help` |
+| Operator | `/stats` `/logger` `/broadcast` `/blocklist` `/gblock` `/gunblock` `/ublock` `/uunblock` |
 
-The optional /tgm command uploads the replied file to a public file host. Use it only for media intended for public sharing.
+The optional `/tgm` command uploads the replied file to a public file host. Use it only for media intended for public sharing.
 
-## Verification and differences
+<details>
+<summary><strong>Offline tests and runtime behaviour</strong></summary>
 
 ```sh
 SHIZU_OFFLINE_ONLY=ON bash build-zip.sh
@@ -118,6 +202,23 @@ ctest --test-dir build -V
 
 The offline build exercises command handling with a simulated Telegram transport and tests NTgCalls creation and teardown with the native library. Run the normal build afterwards to produce the bot. Live voice, hosting and provider behavior require separate testing.
 
-English, Hindi and Punjabi catalogues are included. Some status text is still in English. The C++ version uses native Telegram rich blocks. Exact styling depends on the Telegram client and bot permissions. Use Linux or Docker Compose for this branch.
+The Bot API client retries a Telegram 429 once when the requested delay fits a one-second budget. Polling keeps its own backoff, and long cleanup waits stay in the deferred deletion queue.
 
-See [LICENSE](LICENSE) and [source credits](NOTICE.md).
+</details>
+
+<a id="support"></a>
+
+## 💬 Community & support
+
+<div align="center">
+
+[![Ask a question](https://img.shields.io/badge/Ask_a_question-24292f?style=for-the-badge)](https://github.com/Badmunda05/ShizuMusic/discussions/new?category=q-a)
+[![Support group](https://img.shields.io/badge/Support_group-0088CC?style=for-the-badge)](https://t.me/PBXCHATS)
+[![Updates](https://img.shields.io/badge/Updates-6A5ACD?style=for-the-badge)](https://t.me/PBX_UPDATE)
+
+[MIT license](LICENSE) · [Source credits](NOTICE.md) · [Bad Munda](https://github.com/Badmunda05)
+
+[![Stars](https://img.shields.io/github/stars/Badmunda05/ShizuMusic?style=for-the-badge&color=yellow)](https://github.com/Badmunda05/ShizuMusic/stargazers)
+[![Forks](https://img.shields.io/github/forks/Badmunda05/ShizuMusic?style=for-the-badge&color=blue)](https://github.com/Badmunda05/ShizuMusic/network/members)
+
+</div>
