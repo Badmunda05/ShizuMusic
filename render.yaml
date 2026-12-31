@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: shizumusicbot
+    runtime: image
+    plan: free
+    region: singapore
+    image:
+      url: docker.io/badmunda05/shizumusic:latest
+      # For private pulls, uncomment and match the Render registry credential.
+      # creds:
+      #   fromRegistryCreds:
+      #     name: ShizuMusic
+    healthCheckPath: /
+    envVars:
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: STRING_SESSION
+        sync: false
+      - key: MONGO_DB_URL
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: OWNER_USER
+        sync: false
+      - key: LOGGER_ID
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: BOT_NAME
+        value: "Shizu Music"
+      - key: UPDATES_CHANNEL
+        value: "PBX_UPDATE"
+      - key: SUPPORT_GROUP
+        value: "PBXCHATS"
+      - key: START_IMG_URL
+        value: "https://files.catbox.moe/jgt2vm.png"
+      - key: PING_IMG_URL
+        value: "https://files.catbox.moe/ddzvc0.jpg"
+      - key: PORT
+        value: "10000"
+      - key: USE_COOKIES
+        value: "false"
+      - key: CUSTOM_EMOJI
+        value: "true"
+      - key: RICH_MESSAGES
+        value: "true"
+      # Set RENDER_BASE_URL manually after the first deploy.
