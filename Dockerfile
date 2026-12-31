@@ -4,8 +4,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 WORKDIR /src
 COPY . .
 ARG JOBS=1
-RUN --mount=type=secret,id=cppgram,required=true \
-    bash build-zip.sh /run/secrets/cppgram
+ARG SDK_SHA256
+RUN --mount=type=secret,id=sdk0,required=true \
+    --mount=type=secret,id=sdk1,required=true \
+    --mount=type=secret,id=sdk2,required=true \
+    --mount=type=secret,id=sdk3,required=true \
+    --mount=type=tmpfs,target=/sdk \
+    cat /run/secrets/sdk0 /run/secrets/sdk1 /run/secrets/sdk2 /run/secrets/sdk3 > /sdk/source.zip && \
+    echo "$SDK_SHA256  /sdk/source.zip" | sha256sum -c - && \
+    bash build-zip.sh /sdk/source.zip && rm -rf /src/vendor/cppgram-2.0.0-*
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libcurl4t64 libmbedcrypto16 libsqlite3-0 libsodium23 libmongoc-1.0-0t64 ffmpeg yt-dlp speedtest-cli && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

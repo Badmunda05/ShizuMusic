@@ -10,19 +10,25 @@ This is the native development branch. The [Python version](https://github.com/B
 - Use [cppgram-2.0.0-20261231-source.zip](https://github.com/Badmunda05/cppgram/releases/download/v2.0.0/cppgram-2.0.0-20261231-source.zip) from the 31 December update (CppGram commit `38fe829`). The original undated ZIP and GitHub's automatic archives have different contents. The build checks SHA-256 before extraction and keeps the old SDK directory intact. The first full build also needs the two pinned schema downloads.
 - Have a bot token and an already signed-in Telegram assistant account available locally. The bot receives commands. The assistant joins the call. Use a dedicated account and keep its session private.
 
-## Docker Compose
+## Docker image and Compose
 
-Place the dated archive next to the checkout or export `CPPGRAM_ZIP` with its absolute path. With Docker BuildKit and Compose v2, run these commands in the checkout.
+Place the dated ZIP in `vendor/` or next to the checkout. Build a local Linux amd64 image with Docker Buildx. You can also pass the ZIP path as the first argument or set `CPPGRAM_ZIP`.
+
+```sh
+bash docker-build.sh
+```
+
+The script splits the archive into four temporary BuildKit secrets below the 500 KiB limit. The builder reassembles them in memory and verifies the pinned checksum before extraction. Keep the image and build cache private. Rebuild with this script after source changes. Compose runs the local image without pulling it.
+
+For local testing with Docker Compose v2, set a CppGram-format `STRING_SESSION` and stop any existing bot instance first.
 
 ```sh
 cp -n config.example .env
 chmod 600 .env
 nano .env
-docker compose up --build -d
+docker compose up -d
 docker compose logs -f music
 ```
-
-Use a CppGram-format `STRING_SESSION` for the default Compose configuration. The build reads the CppGram archive as a BuildKit secret. Set `CPPGRAM_ZIP` to override its location. Keep the resulting image private because the executable links CppGram.
 
 ## Native build
 
