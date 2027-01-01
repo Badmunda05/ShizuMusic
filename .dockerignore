@@ -10,3 +10,7 @@
 !tests/
 !LICENSE
 !NOTICE.md
+
+!setup.sh
+!config.example
+!Dockerfile.render

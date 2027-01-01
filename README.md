@@ -95,21 +95,32 @@ Back up MongoDB and stop the previous instance first. Use a **separate test data
 
 </details>
 
+### Startup and playback logs
+
+Follow the console or run §tail -f data/log.txt§ locally. Watch for bot authentication, MongoDB data loading (or local JSON), assistant login, NTgCalls initialization, each language file and command registration. The first successful poll triggers one startup message to §LOGGER_ID§ per process. No logger chat is required to run the bot.
+
+- Set §LOGGER_ID§ to a private log group ID such as §-1001234567890§ or a public §@username§. Add the bot and allow it to post. An invalid destination produces a warning and polling continues.
+- The owner can use §/logger on§ to include playback chat names or §/logger off§ to silence playback and error notifications. Startup announcements remain enabled when a destination is set. Without a saved preference, errors are enabled and playback names stay off.
+- Failed commands and playback errors include the stage and a sanitized reason. Telegram error notices are limited to one per 30 seconds. Check console logs for network outages, rate limits, failed fallbacks and startup failures. Raw provider responses and user queries are excluded from diagnostics.
+- §LOG_LEVEL§ controls structured messages (DEBUG, INFO, WARNING, ERROR). Local logs rotate at 10 MiB with five backups. Use §LOG_FILE=off§ on hosted services. Legacy cleanup traces go directly to stderr.
+
+To upgrade an existing prebuilt installation, stop the old process and run §git pull --ff-only§, §bash setup.sh§ and §bash run.sh§. The installer keeps your existing §.env§.
+
 <a id="deploy"></a>
 
 ## 🚀 Deploy
 
 | Platform | Start here |
 | --- | --- |
-| Render | [Image configuration](render.yaml) · Uses a prebuilt Docker image |
+| Render | [Blueprint](render.yaml) · Builds the release image from master |
 | Heroku | [App settings](app.json) · One Basic worker with the [C++ buildpack](https://github.com/Badmunda05/heroku-buildpack-cpp) |
 | Linux or WSL2 | Build from source on x86-64 or ARM64 |
 | Docker Compose | Build a local Linux amd64 image with Buildx |
 
 <details>
-<summary><strong>☁️ Render · existing image</strong></summary>
+<summary><strong>☁️ Render · master branch</strong></summary>
 
-Create a web service from `docker.io/badmunda05/shizumusic:latest`. If the image is private, supply Docker Hub credentials. Add the settings above, use `PORT=10000` and set the health check path to `/`.
+Choose a Git-backed Docker web service on §master§ with §Dockerfile.render§ or use the [master Blueprint](render.yaml). The Dockerfile installs the same verified Linux release as §setup.sh§. Set §PORT=10000§ and health check path §/§. Existing Docker Hub services stay on their old image until you switch or rebuild. Stop the previous bot before using its token on another service.
 
 After deployment, you can set `RENDER_BASE_URL` under Environment to the public address of your own service, e.g. `https://your-service.onrender.com`. Save and restart. Leave the variable unset locally. The bot uses the existing HTTP listener on PORT and sends a GET to its root every 300 seconds with a 10-second timeout. Failures are logged without the URL and do not stop polling. This timer cannot wake a sleeping instance or guarantee uptime.
 
@@ -124,7 +135,7 @@ Use the [master branch template](https://heroku.com/deploy?template=https://gith
 
 ### Quick installation · C++ branch
 
-[Prebuilt Linux packages](https://github.com/Badmunda05/ShizuMusic/releases/tag/cpp-linux-r1) target Ubuntu 24.04 and Debian 13 on x64 and ARM64. The installer verifies the release archive and the NTgCalls ZIP, checks dynamic libraries, and starts the executable with `--version` before switching versions. It will never silently compile the full SDK. Leave MongoDB settings empty to use local storage.
+[Prebuilt Linux packages](https://github.com/Badmunda05/ShizuMusic/releases/tag/cpp-linux-r2) target Ubuntu 24.04 and Debian 13 on x64 and ARM64. The installer verifies the release archive and the NTgCalls ZIP, checks dynamic libraries, and starts the executable with `--version` before switching versions. It will never silently compile the full SDK. Leave MongoDB settings empty to use local storage.
 
 ```bash
 # In a checkout of the master branch, on Debian 13

@@ -44,7 +44,15 @@
       "required": false
     },
     "LOGGER_ID": {
-      "description": "Telegram log chat ID",
+      "description": "Startup and error notifications. Use a numeric chat ID or public @username.",
+      "required": false
+    },
+    "LOG_LEVEL": {
+      "value": "INFO",
+      "required": false
+    },
+    "LOG_FILE": {
+      "value": "off",
       "required": false
     },
     "API_URL": {

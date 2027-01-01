@@ -15,6 +15,8 @@ struct Store {
     if (!uri.empty()) {
 #ifdef SHIZU_MONGO
       mongoc_init();
+      // Driver messages can contain connection strings. Keep error codes only.
+      mongoc_log_set_handler(nullptr, nullptr);
       db = mongoc_client_new(uri.c_str());
       if (!db) throw std::runtime_error("Mongo config");
       if (env("MONGO_LAYOUT", "python") == "python") {
@@ -38,7 +40,10 @@ struct Store {
         bool err = mongoc_cursor_error(cur, &e);
         mongoc_cursor_destroy(cur);
         bson_destroy(&q);
-        if (err) throw std::runtime_error("Mongo read");
+        if (err) {
+          logs::write(logs::ERROR,"MongoDB","Read failed, code " + std::to_string(e.code));
+          throw std::runtime_error("Mongo read");
+        }
       } else
         throw std::runtime_error("unknown MONGO_LAYOUT");
 #else
@@ -86,8 +91,11 @@ struct Store {
           import_record(snapshot, name, J::parse(json.get()));
         }
         bson_error_t err{};
-        if (mongoc_cursor_error(cursor.get(), &err))
+        if (mongoc_cursor_error(cursor.get(), &err)) {
+          logs::write(logs::ERROR,"MongoDB",string("Cannot read ") + name +
+                      ", driver code " + std::to_string(err.code));
           throw std::runtime_error("Mongo cursor");
+        }
       } catch (...) {
         std::cerr << "Could not import " << name
                   << ". Read failed before any writes.\n";

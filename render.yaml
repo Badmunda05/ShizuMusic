@@ -1,15 +1,11 @@
 services:
   - type: web
     name: shizumusicbot
-    runtime: image
+    runtime: docker
+    branch: master
+    dockerfilePath: ./Dockerfile.render
     plan: free
     region: singapore
-    image:
-      url: docker.io/badmunda05/shizumusic:latest
-      # For private pulls, uncomment and match the Render registry credential.
-      # creds:
-      #   fromRegistryCreds:
-      #     name: ShizuMusic
     healthCheckPath: /
     envVars:
       - key: API_ID
@@ -32,6 +28,8 @@ services:
         sync: false
       - key: API_KEY
         sync: false
+      - key: LOG_LEVEL
+        value: "INFO"
       - key: BOT_NAME
         value: "Shizu Music"
       - key: UPDATES_CHANNEL

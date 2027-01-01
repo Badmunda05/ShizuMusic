@@ -16,7 +16,7 @@ static volatile sig_atomic_t done = 0;
 void quit(int) { done = 1; }
 void health(std::stop_token token, int port) {
   int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  if (fd < 0) return;
+  if (fd < 0) { logs::write(logs::ERROR,"HTTP","Cannot create socket"); return; }
   int yes = 1;
   setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
   sockaddr_in addr{};
@@ -24,6 +24,7 @@ void health(std::stop_token token, int port) {
   addr.sin_port = htons(port);
   if (bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) ||
       listen(fd, 8)) {
+    logs::write(logs::ERROR,"HTTP","Cannot listen on PORT " + to_string(port));
     close(fd);
     return;
   }
@@ -49,17 +50,36 @@ int main(int argc, char** argv) {
     return 0;
   }
   umask(0077);
+  string stage = "Startup";
   try {
     std::signal(SIGTERM, quit);
     std::signal(SIGINT, quit);
-    if (curl_global_init(CURL_GLOBAL_DEFAULT)) return 1;
+    fs::create_directories("data");
+    logs::write(logs::INFO,stage,"Starting ShizuMusic · CppGram 2.0.0");
+    if (curl_global_init(CURL_GLOBAL_DEFAULT)) {
+      logs::write(logs::ERROR,stage,"curl initialization failed");
+      return 1;
+    }
+    stage = "Telegram authentication (check BOT_TOKEN)";
     auto base_url = render_host::base_url();
     auto opt = telegram_config(env("BOT_TOKEN"));
     Api api(opt, std::make_shared<shizu::TelegramHttp>());
     auto me = api.call("getMe", J::object(), {});
+    logs::write(logs::INFO,"Telegram","Bot authenticated @" + me.at("username").get<string>());
+    bool mongo = !env("MONGO_DB_URL").empty();
+    stage = mongo ? "MongoDB (check URI, network and permissions)" : "Local storage";
+    logs::write(logs::INFO,"Storage",mongo ? "Connecting to MongoDB" : "Loading data/state.json");
     Store db("data/state.json");
-    Music app(api, db, number(env("OWNER_ID")), me.at("username"),
-              connect_voice());
+    logs::write(logs::INFO,"Storage",mongo ? "MongoDB connected and data loaded" : "Local JSON ready");
+    stage = "Owner configuration (check OWNER_ID)";
+    Id owner = number(env("OWNER_ID"));
+    stage = "Assistant (check API_ID, API_HASH and user session)";
+    logs::write(logs::INFO,"Assistant","Connecting signed-in user");
+    auto voice = connect_voice();
+    logs::write(logs::INFO,"Voice","Assistant connected and NTgCalls initialized");
+    stage = "Language loading";
+    Music app(api, db, owner, me.at("username"), std::move(voice));
+    stage = "HTTP configuration (check PORT)";
     for (const char* key :
          {"STRING_SESSION", "BOT_TOKEN", "API_HASH", "MONGO_DB_URL"})
       unsetenv(key);
@@ -76,24 +96,25 @@ int main(int argc, char** argv) {
         commands.push_back(
             {{"command", c}, {"description", "Shizu Music • " + c}});
       app.call("setMyCommands", {{"commands", commands}});
-    } catch (...) {
-      std::cerr << "Command menu unavailable\n";
+      logs::write(logs::INFO,"Telegram","Bot commands registered");
+    } catch (const std::exception& e) {
+      logs::write(logs::WARNING,"Command menu",logs::reason(e));
     }
-    std::cout << "ShizuMusic [CppGram 2.0.0 · 20261231] running as @" << app.username << std::endl;
+    stage = "Polling";
+    logs::write(logs::INFO,"Telegram","ShizuMusic running as @" + app.username);
+    bool announced = false;
     Id offset = 0;
     int failures = 0;
     bool fatal = false;
     auto retry = [&](PollRetry action, int code = 0) {
-      std::cerr << "getUpdates";
-      if (code) std::cerr << " API " << code;
-      std::cerr << " — " << action.reason;
+      string detail = (code ? "API " + to_string(code) + " " : "") + action.reason;
       if (action.fatal) {
-        std::cerr << "\n";
+        logs::write(logs::ERROR,"Polling",detail);
         fatal = true;
         done = 1;
         return;
       }
-      std::cerr << ". Retry in " << action.seconds << "s\n";
+      logs::write(logs::WARNING,"Polling",detail + ". Retry in " + to_string(action.seconds) + "s");
       for (int left = action.seconds; left > 0 && !done; --left)
         std::this_thread::sleep_for(1s);
     };
@@ -115,9 +136,11 @@ int main(int argc, char** argv) {
             {{"offset", offset},
              {"timeout", app.rooms.empty() ? 2 : 1},
              {"allowed_updates", J::array({"message", "callback_query"})}});
-        if (failures)
-          std::cerr << "getUpdates recovered after " << failures
-                    << " failed attempt(s)\n";
+        if (failures) logs::write(logs::INFO,"Polling","Connection restored");
+        if (!announced) {
+          announced = true;
+          app.announce();
+        }
         failures = 0;
       } catch (const cppgram::botapi105::ApiError& e) {
         retry(poll_retry(++failures, &e), e.code());
@@ -163,18 +186,26 @@ int main(int argc, char** argv) {
             continue;
           app.handle(m);
         } catch (const std::exception& e) {
+          if (!m.contains("chat") || !m["chat"].contains("id")) {
+            app.log_failure("Update", e);
+            continue;
+          }
           try {
             app.report_failure(m.at("chat").at("id"), e);
-          } catch (...) {
+          } catch (const std::exception& failure) {
+            logs::write(logs::WARNING,"Error reply",logs::reason(failure));
           }
         }
       }
     }
     for (auto& [id, r] : app.rooms) app.voice->stop(id);
+    logs::write(logs::INFO,"Shutdown","ShizuMusic stopped");
     return fatal ? 1 : 0;
+  } catch (const std::exception& e) {
+    logs::write(logs::ERROR,stage,logs::reason(e));
+    return 1;
   } catch (...) {
-    std::cerr << "Startup failed. Check API_ID, API_HASH, BOT_TOKEN, OWNER_ID, "
-                 "language files, storage and private CPPGRAM_SESSION.\n";
+    logs::write(logs::ERROR,stage,"Unexpected fatal error");
     return 1;
   }
 }

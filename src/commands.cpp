@@ -358,6 +358,8 @@ void Music::handle(J m) {
     if (cmd == "blocklist")
       return reply("Blocked IDs\n" + db["blocked"].dump());
     if (cmd == "logger") {
+      if (arg != "on" && arg != "off")
+        return reply("Usage: /logger on or /logger off");
       db["logger"] = arg == "on";
       store.save();
       return reply(db["logger"] == true ? "Logging on" : "Logging off");
@@ -583,6 +585,7 @@ void Music::handle(J m) {
       return reply("Queue limit is 20.");
     if (arg.empty() && !m.contains("reply_to_message"))
       return reply("/play <song name or YouTube URL>");
+    logs::write(logs::DEBUG,"Playback","Processing play request");
     auto requested = steady_clock::now();
     std::future<J> lookup;
     if (!arg.empty() && !m.contains("reply_to_message") &&
@@ -639,23 +642,14 @@ void Music::handle(J m) {
       if (t.empty() && !arg.empty()) {
         phase = "search";
         t = lookup.valid() ? lookup.get() : search(arg, cmd.starts_with("v"));
-        std::cerr << "[music] search + status "
-                  << duration_cast<milliseconds>(steady_clock::now() -
-                                                 requested)
-                         .count()
-                  << " ms\n";
+        logs::write(logs::INFO,"Search","Search and status " +
+            to_string(duration_cast<milliseconds>(steady_clock::now()-requested).count()) + " ms");
       }
       if (t.empty()) return reply("/play <song name or YouTube URL>");
       t["requester"] = m.at("from").value("first_name", who);
       phase = "playback";
       enqueue(id, chat, t, force, loading);
-      if (db.value("logger", false) && !env("LOGGER_ID").empty()) try {
-          string log = env("LOGGER_ID");
-          if (log.starts_with("https://t.me/")) log = "@" + log.substr(13);
-          J dest = log.starts_with("@") ? J(log) : J(number(log));
-          send(dest, "Playback in " + where);
-        } catch (...) {
-        }
+      if (db.value("logger", false)) notify_logger("Playback in " + where);
     } catch (const std::exception& ex) {
       report_failure(chat, ex, phase, loading);
     }

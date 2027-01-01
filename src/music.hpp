@@ -11,6 +11,7 @@
 #include "cppgram/botapi105/client.h"
 #include "rich.hpp"
 #include "store.hpp"
+#include "diagnostics.hpp"
 using std::to_string;
 using namespace std::string_literals;
 using Api = cppgram::botapi105::Client;
@@ -109,14 +110,58 @@ struct Music {
         owner(o),
         username(name),
         voice(std::move(v)) {
-    for (string lang : {"en", "hi", "pa"})
-      std::ifstream("lang/" + lang + ".json") >> languages[lang];
+    for (string lang : {"en", "hi", "pa"}) {
+      auto path = "lang/" + lang + ".json";
+      std::ifstream file(path);
+      if (file) languages[lang] = J::parse(file, nullptr, false);
+      if (!languages[lang].is_object()) {
+        logs::write(logs::ERROR, "Languages", "Missing or invalid " + path);
+        throw std::runtime_error("language");
+      }
+      logs::write(logs::INFO, "Languages", "Loaded " + path);
+    }
     voice->ended = [this](Id id, bool lost) {
       std::lock_guard guard(lock);
       events.emplace_back(id, lost);
     };
   }
   J call(const char* method, J params) { return api.call(method, params, {}); }
+  bool mongo_storage = !env("MONGO_DB_URL").empty();
+  steady_clock::time_point next_alert{};
+  bool notify_logger(const string& text) {
+    string dest = env("LOGGER_ID");
+    if (dest.empty()) return false;
+    try {
+      if (dest.starts_with("https://t.me/")) dest = "@" + dest.substr(13);
+      J target = dest.starts_with("@") ? J(dest) : J(number(dest));
+      call("sendMessage", {{"chat_id", target}, {"text", text}});
+      return true;
+    } catch (const std::exception& e) {
+      logs::write(logs::WARNING, "Logger", "Check LOGGER_ID, membership and send permissions. " + logs::reason(e));
+      return false;
+    }
+  }
+  void announce() {
+    if (env("LOGGER_ID").empty()) {
+      logs::write(logs::INFO, "Logger", "LOGGER_ID unset. Group notifications disabled.");
+      return;
+    }
+    string storage = !mongo_storage ? "Local JSON" : "MongoDB connected";
+    if (notify_logger("✅ ShizuMusic started\nBot @" + username +
+        "\nStorage · " + storage + "\nLanguages · English, Hindi, Punjabi\nAssistant and NTgCalls ready"))
+      logs::write(logs::INFO, "Logger", "Startup message delivered.");
+  }
+  void log_failure(const string& phase, const std::exception& e) {
+    string detail = phase + " | " + logs::reason(e);
+    logs::write(logs::ERROR, "ShizuMusic", detail);
+    auto now = steady_clock::now();
+    auto api_error = dynamic_cast<const cppgram::botapi105::ApiError*>(&e);
+    if (now < next_alert || env("LOGGER_ID").empty() || !db.value("logger",true) ||
+        (api_error && api_error->code()==429) ||
+        dynamic_cast<const cppgram::botapi105::TransportError*>(&e)) return;
+    next_alert = now + 30s;
+    notify_logger("⚠️ @" + username + " · " + detail);
+  }
   J& settings(Id id) {
     auto& s = db["chats"][to_string(id)];
     if (s.is_null()) s = J::object();
@@ -304,7 +349,8 @@ struct Music {
           p["reply_markup"] = {{"inline_keyboard", rich::simple(r.buttons)}};
           call(r.photo ? "editMessageCaption" : "editMessageText", p);
         }
-      } catch (const std::exception&) {
+      } catch (const std::exception& e) {
+        logs::write(logs::WARNING,"Player update",logs::reason(e));
       }
     }
   }
@@ -405,7 +451,8 @@ struct Music {
              {{"chat_id", r.panel_chat},
               {"message_id", r.panel},
               {"reply_markup", {{"inline_keyboard", J::array()}}}});
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+        logs::write(logs::WARNING,"Panel cleanup",logs::reason(e));
     }
     r.panel = 0;
   }
@@ -455,7 +502,8 @@ struct Music {
     auto count = r.mix.ready.size();
     try {
       r.mix.add(r.songs, job.work.get());
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+        logs::write(logs::WARNING,"Autoplay",logs::reason(e));
     }
     if (count == r.mix.ready.size()) r.mix.retry = steady_clock::now() + 30s;
   }
@@ -470,7 +518,8 @@ struct Music {
       if (pending.wait_for(0s) != std::future_status::ready) return;
       try {
         pending.get();
-      } catch (...) {
+      } catch (const std::exception& e) {
+        logs::write(logs::WARNING,"Prefetch",logs::reason(e));
         retry_after = steady_clock::now() + 60s;
       }
     }
@@ -550,7 +599,8 @@ struct Music {
                            {"expire_date", std::time(nullptr) + 120}});
           auto url = tmp.value("invite_link", "");
           if (url.starts_with("https://t.me/+")) invite = url.substr(14);
-        } catch (...) {
+        } catch (const std::exception& e) {
+          logs::write(logs::WARNING,"Assistant invite",logs::reason(e));
         }
       }
     }
@@ -560,18 +610,20 @@ struct Music {
     r.since = steady_clock::now();
     r.reset_clock();
     r.recovered = false;
-    std::cerr << "[music] media + chat "
+    std::ostringstream timing;
+    timing << "Media + chat "
               << duration_cast<milliseconds>(ready - start).count()
               << " ms, voice "
               << duration_cast<milliseconds>(r.since - ready).count()
-              << " ms\n";
+              << " ms";
+    logs::write(logs::INFO,"Playback",timing.str());
     if (new_track) {
       s["plays"] = s.value("plays", Id{}) + 1;
       db["plays"] = db.value("plays", Id{}) + 1;
       try {
         store.save();
-      } catch (...) {
-        std::cerr << "Could not persist playback count\n";
+      } catch (const std::exception& e) {
+        logs::write(logs::ERROR,"Playback storage",logs::reason(e));
       }
     }
     const string video_id = t.value("id", "");
@@ -602,7 +654,8 @@ struct Music {
       r.panel = panel.value("message_id", Id{0});
       r.buttons = kb;
       r.refresh = steady_clock::now() + 15s;
-    } catch (...) {
+    } catch (const std::exception& e) {
+      log_failure("Player message", e);
     }
   }
   void next(Id id, bool manual = false) {
@@ -754,6 +807,7 @@ struct Music {
         auto chat = rooms.at(id).origin;
         try {
           if (lost) {
+            logs::write(logs::ERROR,"Voice","NTgCalls connection lost");
             close(id);
             send(chat,
                  tr(chat, "vc_ended_title") + "\n" + tr(chat, "vc_ended_note"));
@@ -807,6 +861,7 @@ struct Music {
   }
   void report_failure(Id chat, const std::exception& e,
                       string phase = "request", Id* loading = nullptr) {
+    const string original_phase = phase;
     string reason = e.what(), title = "generic_error_title", hint = "retry";
     if (reason == "assistant needs group access" ||
         reason == "channel mismatch") {
@@ -834,10 +889,7 @@ struct Music {
       phase = "download";
       hint = "download";
     }
-    std::cerr << "Request failed [" << phase << "/" << hint << "]";
-    if (auto err = dynamic_cast<const cppgram::botapi105::ApiError*>(&e))
-      std::cerr << " API " << err->code();
-    std::cerr << "\n";
+    log_failure(original_phase == phase ? phase : original_phase + "/" + phase, e);
     auto label = phase == "assistant"    ? "help_btn_assistant"
                  : phase == "voice"      ? "ui_playback"
                  : phase == "connection" ? "ui_connection"

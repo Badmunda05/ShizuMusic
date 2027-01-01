@@ -2,7 +2,7 @@
 # Download an already linked application. Never start a compiler or overwrite .env.
 set -euo pipefail
 cd "$(dirname "$0")"
-release=cpp-linux-r1
+release=cpp-linux-r2
 if [[ ${PREFIX:-} == */com.termux/* ]]; then
   [[ $(uname -m) == aarch64 ]] || { echo 'Termux voice support requires ARM64.' >&2; exit 2; }
   if ! command -v proot-distro >/dev/null; then pkg install -y proot-distro; fi

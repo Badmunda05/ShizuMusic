@@ -1,5 +1,8 @@
 #pragma once
 #include <curl/curl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "log.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -25,13 +28,31 @@ inline string env(const char* name, string fallback = "") {
   return v && *v ? v : fallback;
 }
 inline string capture(string args) {
-  FILE* f = popen(("timeout 150 " + args + " 2>/dev/null").c_str(), "r");
+  // Separate stderr from JSON output. Only emit allowlisted diagnostic categories.
+  auto closer = [](FILE* file) { fclose(file); };
+  std::unique_ptr<FILE, decltype(closer)> errors(std::tmpfile(), closer);
+  string sink = errors ? "/proc/self/fd/" + std::to_string(fileno(errors.get())) : "/dev/null";
+  FILE* f = popen(("timeout 150 " + args + " 2>" + sink).c_str(), "r");
   if (!f) throw std::runtime_error("process");
   char buf[8192];
   string out;
   while (auto n = fread(buf, 1, sizeof buf, f))
     if (out.size() < 8000000) out.append(buf, n);
-  if (pclose(f) != 0) throw std::runtime_error("media tool");
+  int status = pclose(f);
+  if (status != 0) {
+    int code = status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    size_t bytes = 0;
+    if (errors) {
+      rewind(errors.get());
+      bytes = fread(buf, 1, sizeof buf, errors.get());
+    }
+    string tool = args.starts_with("yt-dlp ") ? "yt-dlp" :
+                  args.starts_with("ffprobe ") ? "ffprobe" :
+                  args.starts_with("ffmpeg ") ? "ffmpeg" : "external tool";
+    string detail = tool + " " + logs::tool_reason({buf, bytes}, code);
+    logs::write(logs::WARNING, "Media", detail);
+    throw logs::ToolFailure(detail);
+  }
   return out;
 }
 inline bool valid(const string& id) {
@@ -91,7 +112,11 @@ inline string http(string url, string header = "", string dest = "",
   auto rc = curl_easy_perform(c);
   long code = 0;
   curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
-  if (rc || code != 200) throw std::runtime_error("HTTP failed");
+  if (rc || code != 200) {
+    logs::write(logs::WARNING, "Media", "HTTP " + std::to_string(code) +
+                " / curl " + std::to_string(rc) + " " + curl_easy_strerror(rc));
+    throw std::runtime_error("HTTP failed");
+  }
   return out;
 }
 inline J search(const string& q, bool video) {
@@ -169,6 +194,7 @@ inline string download(const J& t) {
       }
     } catch (...) {
     }
+    logs::write(logs::WARNING, "Download", "API failed or returned invalid media. Trying yt-dlp.");
     fs::remove(path + ".part");
   }
   // Keep the original audio container. The legacy .mp3 cache key is internal.

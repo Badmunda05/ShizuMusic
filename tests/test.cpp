@@ -103,6 +103,7 @@ struct TestVoice : Voice {
 int main() {
   unsetenv("MONGO_DB_URL");
   unsetenv("LOGGER_ID");
+  setenv("LOG_FILE", "off", 1);
   unsetenv("RICH_MESSAGES");
   unsetenv("CUSTOM_EMOJI");
   auto temp = (fs::temp_directory_path() / "shizu-test-XXXXXX").string();
@@ -121,6 +122,30 @@ int main() {
     if (!ok) throw std::runtime_error("failed test " + to_string(count + 1));
     ++count;
   };
+  {
+    int before = fake->sent;
+    bot.announce();
+    check(fake->sent == before);
+    setenv("LOGGER_ID", "-100123456789", 1);
+    bot.announce();
+    check(fake->last.at("chat_id") == -100123456789LL &&
+          fake->last.at("text").get<string>().find("Local JSON") != string::npos);
+    setenv("LOGGER_ID", "https://t.me/example", 1);
+    bot.log_failure("search", std::runtime_error("private marker"));
+    check(fake->last.at("chat_id") == "@example" &&
+          fake->last.dump().find("private marker") == string::npos);
+    bot.log_failure("search", std::runtime_error("bad query"));
+    check(fake->sent == before + 2);
+    unsetenv("LOGGER_ID");
+    check(logs::tool_reason("HTTP Error 403: private marker",1) == "HTTP 403 forbidden");
+    check(logs::tool_reason("private marker",124) == "timeout after 150 s");
+    try {
+      capture("sh -c 'echo HTTP 403 private-marker >&2; exit 1'");
+      check(false);
+    } catch (const logs::ToolFailure& e) {
+      check(e.detail == "external tool HTTP 403 forbidden");
+    }
+  }
   {
     auto mock = std::make_shared<Fake>();
     Api client(cfg, mock);

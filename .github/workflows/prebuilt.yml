@@ -61,5 +61,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c -- *.sha256
-          gh release create cpp-linux-r1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "ShizuMusic C++ Linux r1" --notes "MongoDB-enabled binaries for x64 and ARM64. Use bash setup.sh from this tag. NTgCalls downloads separately." shizumusic-*.tar.gz*
+          gh release create cpp-linux-r2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "ShizuMusic C++ Linux r2" --notes "Startup notifications and sanitized playback diagnostics. MongoDB-enabled binaries for x64 and ARM64. Use bash setup.sh from this tag. NTgCalls downloads separately." shizumusic-*.tar.gz*
