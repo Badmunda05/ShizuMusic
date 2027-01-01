@@ -1,0 +1,65 @@
+name: ShizuMusic prebuilt Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [.github/workflows/prebuilt.yml, bin/package-linux, setup.sh]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Badmunda05/cppgram
+          ref: 06aa93fde625919854d34d492b8fa96cbacfd830
+          path: vendor/sdk-installer
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nlohmann-json3-dev libcurl4-openssl-dev libmongoc-dev libsodium-dev libsqlite3-dev zlib1g-dev patchelf
+      - name: Wait for the tested SDK on first release
+        run: |
+          for attempt in {1..60}; do
+            if bash vendor/sdk-installer/install.sh; then exit 0; fi
+            sleep 30
+          done
+          echo "Missing compatible CppGram release" >&2
+          exit 1
+      - run: bash bin/package-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shizumusic-${{ matrix.arch }}
+          path: out/shizumusic-linux-${{ matrix.arch }}.tar.gz*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.repository == 'Badmunda05/ShizuMusic' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shizumusic-*
+          merge-multiple: true
+          path: out
+      - working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c -- *.sha256
+          gh release create cpp-linux-r1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "ShizuMusic C++ Linux r1" --notes "MongoDB-enabled binaries for x64 and ARM64. Use bash setup.sh from this tag. NTgCalls downloads separately." shizumusic-*.tar.gz*

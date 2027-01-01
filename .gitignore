@@ -22,3 +22,4 @@ data/
 *.log
 *.pem
 *.key
+/.prebuilt/

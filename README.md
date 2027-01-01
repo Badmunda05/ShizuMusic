@@ -118,9 +118,26 @@ After deployment, you can set `RENDER_BASE_URL` under Environment to the public 
 <details>
 <summary><strong>🟣 Heroku · C++ worker</strong></summary>
 
-Use the [master branch template](https://heroku.com/deploy?template=https://github.com/Badmunda05/ShizuMusic/tree/master) and enter the required settings. Review the Basic worker cost before deploying. The [Procfile](Procfile) starts one worker. [CMake](cmake/Heroku.cmake) downloads and verifies the SDK during the build. Live deployment still needs verification.
+Use the [master branch template](https://heroku.com/deploy?template=https://github.com/Badmunda05/ShizuMusic/tree/master) and enter the required settings. Review the Basic worker cost before deploying. The [Procfile](Procfile) starts one worker. The C++ buildpack runs `setup.sh --heroku` to install the prebuilt x64 worker. The binary release must exist before deployment. Live deployment still needs verification.
 
 </details>
+
+### Quick installation · C++ branch
+
+[Prebuilt Linux packages](https://github.com/Badmunda05/ShizuMusic/releases/tag/cpp-linux-r1) target Ubuntu 24.04 and Debian 13 on x64 and ARM64. The installer verifies the release archive and the NTgCalls ZIP, checks dynamic libraries, and starts the executable with `--version` before switching versions. It will never silently compile the full SDK. Leave MongoDB settings empty to use local storage.
+
+```bash
+# In a checkout of the master branch, on Debian 13
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl unzip libstdc++6 libcurl4t64 libsqlite3-0 libsodium23 libmongoc-1.0-0t64 ffmpeg yt-dlp speedtest-cli
+bash setup.sh
+# Edit .env to enter your credentials locally
+bash run.sh
+```
+
+**Android ARM64 / Termux** — Keep the clone in your Termux home, outside shared storage. Run `bash setup.sh` there. The first setup installs proot-distro if needed and creates a Debian 13 environment named `shizu`. The voice engine requires glibc, so this runs the Linux ARM64 binary inside Debian. Initial downloads include Debian, FFmpeg and the other runtime packages. The native Termux CppGram SDK alone cannot run the Linux NTgCalls library. Use a CppGram session string or a session file visible inside Debian at `/opt/shizu`. After editing `.env` run `bash run.sh` from Termux. PRoot shares your user privileges and is not a security sandbox.
+
+For updates, stop the bot, run `git pull --ff-only && bash setup.sh` and restart. Your existing `.env`, data and downloads stay in place. If a release is unavailable, check the Actions tab. Source builds remain available with `bash build.sh`. When CppGram's `install.sh` has already installed the SDK, omit `CPPGRAM_DIR` to link it without compiling CppGram again.
 
 ### 🖥️ Build from source
 

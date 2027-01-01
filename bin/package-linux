@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case $(uname -m) in
+  aarch64|arm64) arch=arm64 ;;
+  x86_64) arch=x64 ;;
+  *) exit 2 ;;
+esac
+sdk=${CPPGRAM_HOME:-"$HOME/.local/share/cppgram"}/current
+test -s "$sdk/lib/libcppgram.a"
+[[ $(cat "$sdk/PLATFORM") == linux-$arch ]]
+JOBS=2 SHIZU_MONGO=ON bash build.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/licenses" out
+cp -R "$sdk/share/licenses/cppgram" "$work/licenses/"
+cp "$sdk/MBEDTLS-LICENSE" LICENSE NOTICE.md "$work/licenses/"
+cp build/shizumusic "$work/"
+strip --strip-unneeded "$work/shizumusic"
+patchelf --set-rpath '$ORIGIN/lib' "$work/shizumusic"
+echo "linux-$arch" > "$work/PLATFORM"
+sed -n 's/^release=//p' setup.sh > "$work/RELEASE"
+file="shizumusic-linux-$arch.tar.gz"
+tar czf "out/$file" -C "$work" .
+(cd out && sha256sum "$file" > "$file.sha256")
+SHIZU_PACKAGE_DIR="$PWD/out" bash setup.sh
+.prebuilt/current/shizumusic --version

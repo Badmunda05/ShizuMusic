@@ -2,6 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 base=$PWD
+if [[ ${PREFIX:-} == */com.termux/* && -z ${NTG_DIR:-} ]]; then
+  echo "The Linux NTgCalls library cannot link directly in Termux. Use bash setup.sh for Debian/PRoot." >&2
+  exit 2
+fi
+sdk=${CPPGRAM_HOME:-"$HOME/.local/share/cppgram"}/current
+installed=OFF
+if [[ -z ${CPPGRAM_DIR:-} && -f $sdk/lib/cmake/CppGram/CppGramConfig.cmake ]]; then
+  installed=ON
+  echo "Using installed CppGram SDK from $sdk"
+fi
 ntg=${NTG_DIR:-"$base/vendor/ntgcalls"}
 if [[ -z ${NTG_DIR:-} ]]; then
  case "$(uname -m)" in
@@ -17,6 +27,8 @@ if [[ -z ${NTG_DIR:-} ]]; then
  echo "$sum  $archive" | sha256sum -c -
  unzip -qo "$archive" -d "$ntg"
 fi
-cmake -S . -B build -G Ninja -DCPPGRAM_DIR="${CPPGRAM_DIR:-$base/vendor/cppgram}" -DNTG_DIR="$ntg" -DCMAKE_BUILD_TYPE=MinSizeRel -DSHIZU_MONGO="${SHIZU_MONGO:-ON}" -DSHIZU_OFFLINE_ONLY="${SHIZU_OFFLINE_ONLY:-OFF}"
+cmake -S . -B build -G Ninja -DSHIZU_INSTALLED_SDK="$installed" -DCMAKE_PREFIX_PATH="$sdk" -UCppGram_DIR -DSHIZU_PREBUILT=OFF -DCPPGRAM_DIR="${CPPGRAM_DIR:-$base/vendor/cppgram}" -DNTG_DIR="$ntg" -DCMAKE_BUILD_TYPE=MinSizeRel -DSHIZU_MONGO="${SHIZU_MONGO:-ON}" -DSHIZU_OFFLINE_ONLY="${SHIZU_OFFLINE_ONLY:-OFF}"
 cmake --build build -j "${JOBS:-1}"
 ctest --test-dir build --output-on-failure
+
+if [[ ${SHIZU_OFFLINE_ONLY:-OFF} == OFF ]]; then rm -f .prebuilt/current; fi

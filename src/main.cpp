@@ -6,6 +6,8 @@
 #include <unistd.h>
 
 #include <csignal>
+#include <cstdio>
+#include <string_view>
 
 #include "music.hpp"
 #include "polling.hpp"
@@ -41,7 +43,11 @@ void health(std::stop_token token, int port) {
   }
   close(fd);
 }
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--version") {
+    std::puts("ShizuMusic C++ / CppGram 2.0.0");
+    return 0;
+  }
   umask(0077);
   try {
     std::signal(SIGTERM, quit);
